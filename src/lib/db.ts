@@ -1,0 +1,1351 @@
+import { supabase, isSupabaseConfigured } from './supabase';
+import { Cafe, MenuItem, Customer, Order, Stamp, Reward, OrderCartItem, OrderStatus, Offer } from '../types/database';
+import {
+  DEMO_CAFE_ID,
+  INITIAL_CAFE,
+  INITIAL_MENU_ITEMS,
+  INITIAL_CUSTOMERS,
+  INITIAL_STAMPS,
+  INITIAL_REWARDS,
+  generateInitialOrders,
+} from './mockData';
+
+const LOCAL_STORAGE_KEY = 'cafeloop_mock_db_v2';
+
+export interface OfferTemplates {
+  comeback: string;
+  birthday: string;
+  review: string;
+}
+
+export const DEFAULT_OFFER_TEMPLATES: OfferTemplates = {
+  comeback: "Hey {name}, we've missed you at {cafe_name}! Your favorite {favourite_item} is waiting. Show this message for 20% off your next visit! Code: {code}. Valid for 7 days.",
+  birthday: "Happy Birthday {name}! 🎂 Celebrate your special day at {cafe_name} with a complimentary pastry or coffee on us! Show code: {code}. Valid this month.",
+  review: "Hi {name}, thanks for visiting {cafe_name} today! We'd love your feedback — could you leave us a quick Google review? {review_link}",
+};
+
+interface LocalStore {
+  cafe: Cafe;
+  menuItems: MenuItem[];
+  customers: Customer[];
+  orders: Order[];
+  stamps: Stamp[];
+  rewards: Reward[];
+  offers: Offer[];
+}
+
+function loadLocalStore(): LocalStore {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!parsed.offers) parsed.offers = [];
+      return parsed;
+    }
+  } catch (e) {
+    console.warn('Failed to parse local store, re-seeding:', e);
+  }
+
+  const initialStore: LocalStore = {
+    cafe: INITIAL_CAFE,
+    menuItems: INITIAL_MENU_ITEMS,
+    customers: INITIAL_CUSTOMERS,
+    orders: generateInitialOrders(),
+    stamps: INITIAL_STAMPS,
+    rewards: INITIAL_REWARDS,
+    offers: [],
+  };
+
+  saveLocalStore(initialStore);
+  return initialStore;
+}
+
+function saveLocalStore(store: LocalStore) {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(store));
+    // Trigger storage event for cross-tab sync
+    window.dispatchEvent(new Event('cafeloop_store_update'));
+  } catch (e) {
+    console.error('Failed to save to local store:', e);
+  }
+}
+
+// In-memory subscribers
+type OrderListener = (orders: Order[]) => void;
+const orderListeners = new Set<OrderListener>();
+
+function notifyOrderListeners() {
+  const store = loadLocalStore();
+  orderListeners.forEach(listener => listener(store.orders));
+}
+
+export const db = {
+  isUsingSupabase(): boolean {
+    return isSupabaseConfigured;
+  },
+
+  // ================= CAFE =================
+  async getCafe(cafeId: string = DEMO_CAFE_ID): Promise<Cafe> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('cafes')
+        .select('*')
+        .eq('id', cafeId)
+        .single();
+      if (!error && data) return data as Cafe;
+    }
+
+    const store = loadLocalStore();
+    return store.cafe;
+  },
+
+  async updateCafe(cafeId: string, updates: Partial<Cafe>): Promise<Cafe> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('cafes')
+        .update(updates)
+        .eq('id', cafeId)
+        .select()
+        .single();
+      if (!error && data) return data as Cafe;
+    }
+
+    const store = loadLocalStore();
+    store.cafe = { ...store.cafe, ...updates };
+    saveLocalStore(store);
+    return store.cafe;
+  },
+
+  // ================= MENU ITEMS =================
+  async getMenuItems(cafeId: string = DEMO_CAFE_ID): Promise<MenuItem[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .order('category')
+        .order('name');
+      if (!error && data && data.length > 0) {
+        return (data as MenuItem[]).filter(item => item.is_available);
+      }
+    }
+
+    const store = loadLocalStore();
+    return store.menuItems.filter(item => item.cafe_id === cafeId && item.is_available);
+  },
+
+  async getAllMenuItems(cafeId: string = DEMO_CAFE_ID): Promise<MenuItem[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .order('category')
+        .order('name');
+      if (!error && data && data.length > 0) return data as MenuItem[];
+    }
+
+    const store = loadLocalStore();
+    return store.menuItems.filter(item => item.cafe_id === cafeId);
+  },
+
+  async createMenuItem(
+    itemData: Omit<MenuItem, 'id' | 'created_at'>
+  ): Promise<MenuItem> {
+    const newItem: MenuItem = {
+      ...itemData,
+      id: `m-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      created_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .insert({
+          cafe_id: itemData.cafe_id,
+          name: itemData.name,
+          category: itemData.category,
+          price: itemData.price,
+          earns_stamp: itemData.earns_stamp,
+          is_available: itemData.is_available,
+        })
+        .select()
+        .single();
+      if (!error && data) return data as MenuItem;
+    }
+
+    const store = loadLocalStore();
+    store.menuItems.push(newItem);
+    saveLocalStore(store);
+    return newItem;
+  },
+
+  async updateMenuItem(
+    id: string,
+    updates: Partial<Omit<MenuItem, 'id' | 'cafe_id'>>
+  ): Promise<MenuItem> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
+      if (!error && data) return data as MenuItem;
+    }
+
+    const store = loadLocalStore();
+    const index = store.menuItems.findIndex(i => i.id === id);
+    if (index !== -1) {
+      store.menuItems[index] = { ...store.menuItems[index], ...updates };
+      saveLocalStore(store);
+      return store.menuItems[index];
+    }
+    throw new Error(`Menu item ${id} not found`);
+  },
+
+  async deleteMenuItem(id: string): Promise<boolean> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('menu_items')
+        .delete()
+        .eq('id', id);
+      if (error) {
+        console.error('Supabase failed to delete menu item:', error);
+        return false;
+      }
+    }
+
+    const store = loadLocalStore();
+    store.menuItems = store.menuItems.filter(i => i.id !== id);
+    saveLocalStore(store);
+    return true;
+  },
+
+  // ================= CUSTOMERS =================
+  async getCustomerById(customerId: string): Promise<Customer | null> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('id', customerId)
+        .single();
+      if (!error && data) return data as Customer;
+    }
+
+    const store = loadLocalStore();
+    return store.customers.find(c => c.id === customerId) || null;
+  },
+
+  async findOrCreateCustomer(
+    cafeId: string,
+    customerData: {
+      name: string;
+      whatsapp_number: string;
+      marketing_consent: boolean;
+      birthday_day?: number | null;
+      birthday_month?: number | null;
+    }
+  ): Promise<Customer> {
+    const cleanNumber = customerData.whatsapp_number.trim();
+
+    if (isSupabaseConfigured && supabase) {
+      // Try to find existing
+      const { data: existing } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .eq('whatsapp_number', cleanNumber)
+        .maybeSingle();
+
+      if (existing) {
+        // Update consent if changed
+        if (customerData.marketing_consent !== existing.marketing_consent) {
+          const { data: updated } = await supabase
+            .from('customers')
+            .update({
+              marketing_consent: customerData.marketing_consent,
+              consent_at: customerData.marketing_consent ? new Date().toISOString() : null,
+              name: customerData.name || existing.name,
+            })
+            .eq('id', existing.id)
+            .select()
+            .single();
+          return (updated || existing) as Customer;
+        }
+        return existing as Customer;
+      }
+
+      // Create new customer
+      const { data: created, error } = await supabase
+        .from('customers')
+        .insert({
+          cafe_id: cafeId,
+          name: customerData.name,
+          whatsapp_number: cleanNumber,
+          marketing_consent: customerData.marketing_consent,
+          consent_at: customerData.marketing_consent ? new Date().toISOString() : null,
+          birthday_day: customerData.birthday_day || null,
+          birthday_month: customerData.birthday_month || null,
+          visit_count: 0,
+        })
+        .select()
+        .single();
+
+      if (!error && created) return created as Customer;
+    }
+
+    // Local fallback
+    const store = loadLocalStore();
+    const existingIndex = store.customers.findIndex(
+      c => c.cafe_id === cafeId && c.whatsapp_number === cleanNumber
+    );
+
+    if (existingIndex >= 0) {
+      const existing = store.customers[existingIndex];
+      const updated: Customer = {
+        ...existing,
+        name: customerData.name || existing.name,
+        marketing_consent: customerData.marketing_consent,
+        consent_at: customerData.marketing_consent ? new Date().toISOString() : existing.consent_at,
+      };
+      store.customers[existingIndex] = updated;
+      saveLocalStore(store);
+      return updated;
+    }
+
+    const newCustomer: Customer = {
+      id: `c_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      cafe_id: cafeId,
+      name: customerData.name,
+      whatsapp_number: cleanNumber,
+      birthday_day: customerData.birthday_day || null,
+      birthday_month: customerData.birthday_month || null,
+      visit_count: 0,
+      last_visit_at: null,
+      favourite_item: null,
+      marketing_consent: customerData.marketing_consent,
+      consent_at: customerData.marketing_consent ? new Date().toISOString() : null,
+      created_at: new Date().toISOString(),
+    };
+
+    store.customers.push(newCustomer);
+    saveLocalStore(store);
+    return newCustomer;
+  },
+
+  async getAllCustomers(cafeId: string = DEMO_CAFE_ID): Promise<Customer[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .order('created_at', { ascending: false });
+      if (!error && data) return data as Customer[];
+    }
+
+    const store = loadLocalStore();
+    return store.customers
+      .filter(c => c.cafe_id === cafeId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  },
+
+  async getCustomerStats(
+    customerId: string
+  ): Promise<{ orderCount: number; stampCount: number; rewardCount: number; offerCount: number }> {
+    if (isSupabaseConfigured && supabase) {
+      const [ordersRes, stampsRes, rewardsRes, offersRes] = await Promise.all([
+        supabase.from('orders').select('id', { count: 'exact', head: true }).eq('customer_id', customerId),
+        supabase.from('stamps').select('id', { count: 'exact', head: true }).eq('customer_id', customerId),
+        supabase.from('rewards').select('id', { count: 'exact', head: true }).eq('customer_id', customerId),
+        supabase.from('offers').select('id', { count: 'exact', head: true }).eq('customer_id', customerId),
+      ]);
+      return {
+        orderCount: ordersRes.count || 0,
+        stampCount: stampsRes.count || 0,
+        rewardCount: rewardsRes.count || 0,
+        offerCount: offersRes.count || 0,
+      };
+    }
+
+    const store = loadLocalStore();
+    return {
+      orderCount: store.orders.filter(o => o.customer_id === customerId).length,
+      stampCount: store.stamps.filter(s => s.customer_id === customerId).length,
+      rewardCount: store.rewards.filter(r => r.customer_id === customerId).length,
+      offerCount: store.offers.filter(of => of.customer_id === customerId).length,
+    };
+  },
+
+  async deleteCustomer(
+    customerId: string
+  ): Promise<{
+    success: boolean;
+    deletedOrders: number;
+    deletedStamps: number;
+    deletedRewards: number;
+    deletedOffers: number;
+  }> {
+    let deletedOrders = 0;
+    let deletedStamps = 0;
+    let deletedRewards = 0;
+    let deletedOffers = 0;
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        // 1. Delete orders belonging to customer
+        const { data: ords } = await supabase
+          .from('orders')
+          .delete()
+          .eq('customer_id', customerId)
+          .select('id');
+        deletedOrders = ords?.length || 0;
+
+        // 2. Delete stamps
+        const { data: stps } = await supabase
+          .from('stamps')
+          .delete()
+          .eq('customer_id', customerId)
+          .select('id');
+        deletedStamps = stps?.length || 0;
+
+        // 3. Delete rewards
+        const { data: rews } = await supabase
+          .from('rewards')
+          .delete()
+          .eq('customer_id', customerId)
+          .select('id');
+        deletedRewards = rews?.length || 0;
+
+        // 4. Delete offers
+        const { data: offs } = await supabase
+          .from('offers')
+          .delete()
+          .eq('customer_id', customerId)
+          .select('id');
+        deletedOffers = offs?.length || 0;
+
+        // 5. Delete reviews if any
+        await supabase
+          .from('reviews')
+          .delete()
+          .eq('customer_id', customerId);
+
+        // 6. Delete customer record
+        const { error } = await supabase
+          .from('customers')
+          .delete()
+          .eq('id', customerId);
+
+        if (error) {
+          console.error('Supabase failed to delete customer:', error);
+          return { success: false, deletedOrders, deletedStamps, deletedRewards, deletedOffers };
+        }
+      } catch (e) {
+        console.warn('Error during Supabase customer cascade deletion, applying local:', e);
+      }
+    }
+
+    // Always update local store
+    const store = loadLocalStore();
+    const localDeletedOrders = store.orders.filter(o => o.customer_id === customerId).length;
+    const localDeletedStamps = store.stamps.filter(s => s.customer_id === customerId).length;
+    const localDeletedRewards = store.rewards.filter(r => r.customer_id === customerId).length;
+    const localDeletedOffers = store.offers.filter(of => of.customer_id === customerId).length;
+
+    deletedOrders = deletedOrders || localDeletedOrders;
+    deletedStamps = deletedStamps || localDeletedStamps;
+    deletedRewards = deletedRewards || localDeletedRewards;
+    deletedOffers = deletedOffers || localDeletedOffers;
+
+    store.orders = store.orders.filter(o => o.customer_id !== customerId);
+    store.stamps = store.stamps.filter(s => s.customer_id !== customerId);
+    store.rewards = store.rewards.filter(r => r.customer_id !== customerId);
+    store.offers = store.offers.filter(of => of.customer_id !== customerId);
+    store.customers = store.customers.filter(c => c.id !== customerId);
+
+    saveLocalStore(store);
+    notifyOrderListeners();
+
+    // Clear matching customer from device localStorage if active on this device
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('cafeloop_customer_')) {
+          const val = JSON.parse(localStorage.getItem(key) || '{}');
+          if (val.id === customerId) {
+            localStorage.removeItem(key);
+          }
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    return {
+      success: true,
+      deletedOrders,
+      deletedStamps,
+      deletedRewards,
+      deletedOffers,
+    };
+  },
+
+  // ================= ORDERS =================
+  async createOrder(params: {
+    cafe_id: string;
+    customer_id?: string | null;
+    table_number: string;
+    items: OrderCartItem[];
+    amount: number;
+    notes?: string | null;
+  }): Promise<Order> {
+    const orderData = {
+      cafe_id: params.cafe_id,
+      customer_id: params.customer_id || null,
+      table_number: params.table_number,
+      items: params.items,
+      amount: params.amount,
+      status: 'new' as const,
+      notes: params.notes || null,
+      created_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('orders')
+        .insert(orderData)
+        .select()
+        .single();
+      if (!error && data) return data as Order;
+    }
+
+    const store = loadLocalStore();
+    const newOrder: Order = {
+      id: `ord_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      ...orderData,
+    };
+    store.orders.unshift(newOrder);
+    saveLocalStore(store);
+    notifyOrderListeners();
+    return newOrder;
+  },
+
+  async getOrderById(orderId: string): Promise<Order | null> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('id', orderId)
+        .single();
+      if (!error && data) return data as Order;
+    }
+
+    const store = loadLocalStore();
+    return store.orders.find(o => o.id === orderId) || null;
+  },
+
+  async getOrders(cafeId: string = DEMO_CAFE_ID): Promise<Order[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .order('created_at', { ascending: false });
+      if (!error && data) return data as Order[];
+    }
+
+    const store = loadLocalStore();
+    return store.orders.filter(o => o.cafe_id === cafeId);
+  },
+
+  // ================= STAMPS & REWARDS =================
+  async getCustomerStampsSinceLastReward(cafeId: string, customerId: string): Promise<Stamp[]> {
+    if (isSupabaseConfigured && supabase) {
+      // Find latest reward date
+      const { data: latestReward } = await supabase
+        .from('rewards')
+        .select('created_at')
+        .eq('cafe_id', cafeId)
+        .eq('customer_id', customerId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      let query = supabase
+        .from('stamps')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .eq('customer_id', customerId);
+
+      if (latestReward?.created_at) {
+        query = query.gt('created_at', latestReward.created_at);
+      }
+
+      const { data } = await query.order('created_at', { ascending: true });
+      return (data || []) as Stamp[];
+    }
+
+    const store = loadLocalStore();
+    const customerRewards = store.rewards
+      .filter(r => r.cafe_id === cafeId && r.customer_id === customerId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    const latestRewardDate = customerRewards[0]?.created_at;
+
+    return store.stamps.filter(s => {
+      if (s.cafe_id !== cafeId || s.customer_id !== customerId) return false;
+      if (latestRewardDate && new Date(s.created_at) <= new Date(latestRewardDate)) return false;
+      return true;
+    });
+  },
+
+  async getCustomerRewards(cafeId: string, customerId: string): Promise<Reward[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data } = await supabase
+        .from('rewards')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .eq('customer_id', customerId)
+        .order('created_at', { ascending: false });
+      return (data || []) as Reward[];
+    }
+
+    const store = loadLocalStore();
+    return store.rewards
+      .filter(r => r.cafe_id === cafeId && r.customer_id === customerId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  },
+
+  /**
+   * BUSINESS RULE:
+   * When an order is marked completed:
+   * 1. visit_count + 1
+   * 2. last_visit_at = now
+   * 3. update favourite_item
+   * 4. add 1 stamp if any item earns_stamp (max 1 stamp per order)
+   * 5. When stamps since last reward reach stamp_target, create a reward with code FREE-XXXX
+   */
+  async completeOrder(orderId: string): Promise<{
+    success: boolean;
+    stamp_awarded: boolean;
+    reward_created: string | null;
+  }> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('complete_order', {
+        p_order_id: orderId,
+      });
+      if (!error && data) {
+        return {
+          success: data.success,
+          stamp_awarded: data.stamp_awarded,
+          reward_created: data.reward_created,
+        };
+      }
+    }
+
+    const store = loadLocalStore();
+    const orderIndex = store.orders.findIndex(o => o.id === orderId);
+    if (orderIndex === -1) {
+      return { success: false, stamp_awarded: false, reward_created: null };
+    }
+
+    const order = store.orders[orderIndex];
+    if (order.status === 'completed') {
+      return { success: true, stamp_awarded: false, reward_created: null };
+    }
+
+    order.status = 'completed';
+    store.orders[orderIndex] = order;
+
+    let stampAwarded = false;
+    let rewardCreatedCode: string | null = null;
+
+    if (order.customer_id) {
+      const custIndex = store.customers.findIndex(c => c.id === order.customer_id);
+      if (custIndex !== -1) {
+        const cust = store.customers[custIndex];
+        cust.visit_count = (cust.visit_count || 0) + 1;
+        cust.last_visit_at = new Date().toISOString();
+
+        // Update favourite item based on completed orders
+        const completedOrders = store.orders.filter(
+          o => o.customer_id === cust.id && o.status === 'completed'
+        );
+        const itemFrequency: Record<string, number> = {};
+        completedOrders.forEach(ord => {
+          ord.items.forEach(it => {
+            itemFrequency[it.name] = (itemFrequency[it.name] || 0) + it.quantity;
+          });
+        });
+        const bestItem = Object.entries(itemFrequency).sort((a, b) => b[1] - a[1])[0];
+        if (bestItem) {
+          cust.favourite_item = bestItem[0];
+        }
+
+        store.customers[custIndex] = cust;
+
+        // Stamp rule: check if any item in order earns_stamp
+        const hasStampItem = order.items.some(item => item.earns_stamp);
+        if (hasStampItem) {
+          const existingStamp = store.stamps.find(s => s.order_id === order.id);
+          if (!existingStamp) {
+            const newStamp: Stamp = {
+              id: `st_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              cafe_id: order.cafe_id,
+              customer_id: cust.id,
+              order_id: order.id,
+              created_at: new Date().toISOString(),
+            };
+            store.stamps.push(newStamp);
+            stampAwarded = true;
+
+            // Check if stamps reach target
+            const customerRewards = store.rewards
+              .filter(r => r.customer_id === cust.id && r.cafe_id === order.cafe_id)
+              .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+            const latestRewardDate = customerRewards[0]?.created_at;
+
+            const activeStamps = store.stamps.filter(s => {
+              if (s.customer_id !== cust.id || s.cafe_id !== order.cafe_id) return false;
+              if (latestRewardDate && new Date(s.created_at) <= new Date(latestRewardDate)) return false;
+              return true;
+            });
+
+            const stampTarget = store.cafe.stamp_target || 5;
+            if (activeStamps.length >= stampTarget) {
+              const randomHex = Math.random().toString(36).substring(2, 6).toUpperCase();
+              rewardCreatedCode = `FREE-${randomHex}`;
+              const newReward: Reward = {
+                id: `rw_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                cafe_id: order.cafe_id,
+                customer_id: cust.id,
+                code: rewardCreatedCode,
+                type: 'free_coffee',
+                status: 'active',
+                expires_at: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
+                redeemed_at: null,
+                created_at: new Date().toISOString(),
+              };
+              store.rewards.push(newReward);
+            }
+          }
+        }
+      }
+    }
+
+    saveLocalStore(store);
+    notifyOrderListeners();
+
+    return {
+      success: true,
+      stamp_awarded: stampAwarded,
+      reward_created: rewardCreatedCode,
+    };
+  },
+
+  async updateOrderStatus(
+    orderId: string,
+    status: OrderStatus
+  ): Promise<{
+    success: boolean;
+    order?: Order;
+    stamp_awarded?: boolean;
+    reward_created?: string | null;
+    customer?: Customer;
+  }> {
+    if (status === 'completed') {
+      const result = await this.completeOrder(orderId);
+      const updatedOrder = await this.getOrderById(orderId);
+      let customer: Customer | undefined;
+      if (updatedOrder?.customer_id) {
+        customer = (await this.getCustomerById(updatedOrder.customer_id)) || undefined;
+      }
+      return {
+        success: result.success,
+        order: updatedOrder || undefined,
+        stamp_awarded: result.stamp_awarded,
+        reward_created: result.reward_created,
+        customer,
+      };
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('orders')
+        .update({ status })
+        .eq('id', orderId)
+        .select()
+        .single();
+      if (!error && data) {
+        return { success: true, order: data as Order };
+      }
+    }
+
+    const store = loadLocalStore();
+    const orderIndex = store.orders.findIndex(o => o.id === orderId);
+    if (orderIndex === -1) return { success: false };
+
+    store.orders[orderIndex].status = status;
+    saveLocalStore(store);
+    notifyOrderListeners();
+
+    return { success: true, order: store.orders[orderIndex] };
+  },
+
+  async getRewardByCode(code: string): Promise<Reward | null> {
+    const cleanCode = code.trim().toUpperCase();
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('rewards')
+        .select('*')
+        .ilike('code', cleanCode)
+        .maybeSingle();
+      if (!error && data) return data as Reward;
+    }
+
+    const store = loadLocalStore();
+    return store.rewards.find(r => r.code.toUpperCase() === cleanCode) || null;
+  },
+
+  async getAllRewards(cafeId: string = DEMO_CAFE_ID): Promise<Reward[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('rewards')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .order('created_at', { ascending: false });
+      if (!error && data) return data as Reward[];
+    }
+
+    const store = loadLocalStore();
+    return store.rewards
+      .filter(r => r.cafe_id === cafeId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  },
+
+  async redeemRewardByCode(code: string): Promise<{
+    success: boolean;
+    reward?: Reward;
+    customer?: Customer;
+    error?: string;
+  }> {
+    const cleanCode = code.trim().toUpperCase();
+    const existing = await this.getRewardByCode(cleanCode);
+
+    if (!existing) {
+      return { success: false, error: `Reward code "${cleanCode}" not found.` };
+    }
+
+    if (existing.status === 'redeemed') {
+      let cust: Customer | undefined;
+      if (existing.customer_id) {
+        cust = (await this.getCustomerById(existing.customer_id)) || undefined;
+      }
+      return {
+        success: false,
+        reward: existing,
+        customer: cust,
+        error: `Code "${cleanCode}" has already been redeemed on ${new Date(existing.redeemed_at || existing.created_at).toLocaleDateString()}.`,
+      };
+    }
+
+    const redeemed = await this.redeemReward(existing.id);
+    let cust: Customer | undefined;
+    if (redeemed?.customer_id) {
+      cust = (await this.getCustomerById(redeemed.customer_id)) || undefined;
+    }
+
+    return {
+      success: true,
+      reward: redeemed || undefined,
+      customer: cust,
+    };
+  },
+
+  async redeemReward(rewardId: string): Promise<Reward | null> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('rewards')
+        .update({
+          status: 'redeemed',
+          redeemed_at: new Date().toISOString(),
+        })
+        .eq('id', rewardId)
+        .select()
+        .single();
+      if (!error && data) return data as Reward;
+    }
+
+    const store = loadLocalStore();
+    const index = store.rewards.findIndex(r => r.id === rewardId);
+    if (index === -1) return null;
+
+    store.rewards[index].status = 'redeemed';
+    store.rewards[index].redeemed_at = new Date().toISOString();
+    saveLocalStore(store);
+    return store.rewards[index];
+  },
+
+  async logReviewClick(cafeId: string, customerId?: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('reviews').insert({
+        cafe_id: cafeId,
+        customer_id: customerId || null,
+        channel: 'google',
+        requested_at: new Date().toISOString(),
+        clicked_at: new Date().toISOString(),
+      });
+      return;
+    }
+    // Local mode: logged successfully
+    console.log('[Review Logged]', { cafeId, customerId, time: new Date().toISOString() });
+  },
+
+  // Live order subscription
+  subscribeToOrders(cafeId: string, callback: OrderListener): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const channel = supabase
+        .channel('public:orders')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'orders', filter: `cafe_id=eq.${cafeId}` },
+          async () => {
+            const orders = await this.getOrders(cafeId);
+            callback(orders);
+          }
+        )
+        .subscribe();
+
+      // Initial call
+      this.getOrders(cafeId).then(callback);
+
+      return () => {
+        if (supabase) {
+          supabase.removeChannel(channel);
+        }
+      };
+    }
+
+    // Local subscription
+    orderListeners.add(callback);
+    const store = loadLocalStore();
+    callback(store.orders.filter(o => o.cafe_id === cafeId));
+
+    const handleWindowUpdate = () => {
+      const current = loadLocalStore();
+      callback(current.orders.filter(o => o.cafe_id === cafeId));
+    };
+    window.addEventListener('cafeloop_store_update', handleWindowUpdate);
+
+    return () => {
+      orderListeners.delete(callback);
+      window.removeEventListener('cafeloop_store_update', handleWindowUpdate);
+    };
+  },
+
+  // ================= OFFERS & COMEBACK =================
+  async getOffers(cafeId: string = DEMO_CAFE_ID): Promise<Offer[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data } = await supabase
+        .from('offers')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .order('sent_at', { ascending: false });
+      if (data) return data as Offer[];
+    }
+    const store = loadLocalStore();
+    return (store.offers || []).filter(o => o.cafe_id === cafeId);
+  },
+
+  async logOffer(params: {
+    cafe_id: string;
+    customer_id: string;
+    type: string;
+    message: string;
+    reward_code?: string;
+  }): Promise<Offer> {
+    const offerData: Offer = {
+      id: `off_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      cafe_id: params.cafe_id,
+      customer_id: params.customer_id,
+      type: params.type || 'comeback',
+      message: params.message,
+      sent_at: new Date().toISOString(),
+      returned_at: null,
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('offers').insert(offerData);
+    }
+
+    const store = loadLocalStore();
+    if (!store.offers) store.offers = [];
+    store.offers.unshift(offerData);
+
+    // If reward code provided, also create reward in rewards table so customer can redeem it
+    if (params.reward_code) {
+      const rewardObj: Reward = {
+        id: `rw_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        cafe_id: params.cafe_id,
+        customer_id: params.customer_id,
+        code: params.reward_code,
+        type: 'comeback_offer',
+        status: 'active',
+        expires_at: new Date(Date.now() + 14 * 86400 * 1000).toISOString(),
+        redeemed_at: null,
+        created_at: new Date().toISOString(),
+      };
+      store.rewards.push(rewardObj);
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('rewards').insert(rewardObj);
+      }
+    }
+
+    saveLocalStore(store);
+    return offerData;
+  },
+
+  async sendWhatsApp(params: {
+    customer_id: string;
+    template_name?: string;
+    variables?: Record<string, string>;
+  }): Promise<{
+    success: boolean;
+    messageId?: string;
+    offer?: Offer;
+    code?: string;
+    message?: string;
+    error?: string;
+    simulated?: boolean;
+  }> {
+    // 1. If Supabase is connected, call the Edge Function
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase.functions.invoke('send_whatsapp', {
+          body: params,
+        });
+
+        if (error) {
+          console.warn('Edge Function invoke error, using local fallback:', error);
+        } else if (data) {
+          return data;
+        }
+      } catch (invokeErr) {
+        console.warn('Edge Function invoke exception, using local fallback:', invokeErr);
+      }
+    }
+
+    // 2. Local Demo / Simulation Fallback
+    const store = loadLocalStore();
+    const customer = store.customers.find(c => c.id === params.customer_id);
+    if (!customer) {
+      return { success: false, error: 'Customer not found' };
+    }
+
+    if (!customer.marketing_consent) {
+      return { success: false, error: 'Customer has not consented to WhatsApp marketing' };
+    }
+
+    const offerCode = params.variables?.code || `COMEBACK-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    const custFirstName = params.variables?.name || customer.name.split(' ')[0];
+    const favItem = params.variables?.favourite_item || customer.favourite_item || 'specialty coffee';
+    const cafeName = params.variables?.cafe || store.cafe.name;
+    const expiry = params.variables?.expiry || '14 days';
+
+    let messageBody = params.variables?.message;
+    if (!messageBody) {
+      messageBody = `Hi ${custFirstName}! ☕ We've missed having you at ${cafeName}. Enjoy a complimentary ${favItem} on us! Use code ${offerCode} at the counter. Valid until ${expiry}. See you soon! ✨`;
+    }
+
+    const offer = await this.logOffer({
+      cafe_id: customer.cafe_id,
+      customer_id: customer.id,
+      type: params.template_name || 'comeback',
+      message: messageBody,
+      reward_code: offerCode,
+    });
+
+    return {
+      success: true,
+      messageId: `SM_SIMULATED_${Date.now()}`,
+      offer,
+      code: offerCode,
+      message: messageBody,
+      simulated: true,
+    };
+  },
+
+  async getComebackEligibleCustomers(
+    cafeId: string = DEMO_CAFE_ID,
+    minDays: number = 21
+  ): Promise<{
+    customer: Customer;
+    daysSinceLastVisit: number;
+    lastOfferSentAt?: string;
+    isCooldown: boolean;
+  }[]> {
+    let allCust: Customer[] = [];
+    if (isSupabaseConfigured && supabase) {
+      const { data } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('cafe_id', cafeId)
+        .eq('marketing_consent', true);
+      allCust = (data || []) as Customer[];
+    } else {
+      const store = loadLocalStore();
+      allCust = store.customers.filter(c => c.cafe_id === cafeId && c.marketing_consent === true);
+    }
+
+    const offers = await this.getOffers(cafeId);
+    const now = Date.now();
+    const fourteenDaysMs = 14 * 86400 * 1000;
+
+    const results = allCust
+      .map(cust => {
+        if (!cust.last_visit_at) return null;
+        const lastVisitTime = new Date(cust.last_visit_at).getTime();
+        const diffMs = now - lastVisitTime;
+        const daysSinceLastVisit = Math.floor(diffMs / 86400000);
+
+        if (daysSinceLastVisit < minDays) return null;
+
+        // Check if sent an offer in the last 14 days
+        const customerOffers = offers
+          .filter(o => o.customer_id === cust.id)
+          .sort((a, b) => new Date(b.sent_at).getTime() - new Date(a.sent_at).getTime());
+
+        const lastOffer = customerOffers[0];
+        const isCooldown = lastOffer
+          ? (now - new Date(lastOffer.sent_at).getTime()) < fourteenDaysMs
+          : false;
+
+        return {
+          customer: cust,
+          daysSinceLastVisit,
+          lastOfferSentAt: lastOffer?.sent_at,
+          isCooldown,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .sort((a, b) => b.daysSinceLastVisit - a.daysSinceLastVisit);
+
+    return results;
+  },
+
+  // ================= DAILY AUTOMATIONS & SCHEDULED JOBS =================
+  async runDailyAutomations(cafeId: string = DEMO_CAFE_ID): Promise<{
+    success: boolean;
+    comeback_offers_sent: number;
+    birthday_offers_sent: number;
+    review_requests_sent: number;
+    total_dispatched: number;
+    details: { job: 'comeback' | 'birthday' | 'review_request'; customer: string; code?: string }[];
+  }> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase.functions.invoke('daily_automations');
+        if (!error && data) return data;
+      } catch (err) {
+        console.warn('Edge function invoke error, running locally:', err);
+      }
+    }
+
+    // Local simulation of all three daily jobs in cafe timezone
+    const store = loadLocalStore();
+    const cafe = store.cafe;
+    const now = new Date();
+    const cafeTz = cafe.timezone || 'Europe/London';
+    const tzDate = new Date(now.toLocaleDateString('en-US', { timeZone: cafeTz }));
+    const currentDay = tzDate.getDate();
+    const currentMonth = tzDate.getMonth() + 1;
+
+    const comebackDays = cafe.comeback_days || 21;
+    const threeHundredDaysMs = 300 * 86400 * 1000;
+    const twoHoursMs = 2 * 3600 * 1000;
+
+    let comebackSent = 0;
+    let birthdaySent = 0;
+    let reviewSent = 0;
+    const details: { job: 'comeback' | 'birthday' | 'review_request'; customer: string; code?: string }[] = [];
+
+    // Job (a): Comeback offers
+    const eligibleComeback = await this.getComebackEligibleCustomers(cafeId, comebackDays);
+    for (const item of eligibleComeback) {
+      if (!item.isCooldown && item.customer.marketing_consent) {
+        const res = await this.sendWhatsApp({
+          customer_id: item.customer.id,
+          template_name: `comeback_${comebackDays}`,
+        });
+        comebackSent++;
+        details.push({ job: 'comeback', customer: item.customer.name, code: res.code });
+      }
+    }
+
+    // Job (b): Birthday offers (matching today in cafe timezone)
+    const bdayCandidates = store.customers.filter(c =>
+      c.cafe_id === cafeId &&
+      c.marketing_consent === true &&
+      c.birthday_day === currentDay &&
+      c.birthday_month === currentMonth
+    );
+    for (const cust of bdayCandidates) {
+      const recentBday = (store.offers || []).find(o =>
+        o.customer_id === cust.id &&
+        o.type === 'birthday' &&
+        (now.getTime() - new Date(o.sent_at).getTime()) < threeHundredDaysMs
+      );
+      if (!recentBday) {
+        const bdayCode = `BDAY-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+        const msg = `Happy Birthday ${cust.name.split(' ')[0]}! 🎂 Wishing you a wonderful day from everyone at ${cafe.name}! Celebrate with a complimentary ${cust.favourite_item || 'birthday treat'} on us. Use code ${bdayCode}. Valid for 30 days! 🎉`;
+
+        await this.logOffer({
+          cafe_id: cafeId,
+          customer_id: cust.id,
+          type: 'birthday',
+          message: msg,
+          reward_code: bdayCode,
+        });
+
+        birthdaySent++;
+        details.push({ job: 'birthday', customer: cust.name, code: bdayCode });
+      }
+    }
+
+    // Job (c): Review request 2 hours after second visit (visit_count = 2)
+    const reviewCandidates = store.customers.filter(c => {
+      if (c.cafe_id !== cafeId || !c.marketing_consent || c.visit_count !== 2 || !c.last_visit_at) return false;
+      const diff = now.getTime() - new Date(c.last_visit_at).getTime();
+      return diff >= twoHoursMs;
+    });
+
+    for (const cust of reviewCandidates) {
+      const alreadyReviewed = (store.offers || []).some(o => o.customer_id === cust.id && o.type === 'review_request');
+      if (!alreadyReviewed) {
+        const reviewLink = cafe.google_review_link || 'https://search.google.com/local/writereview';
+        const msg = `Hi ${cust.name.split(' ')[0]}! ☕ Thanks for visiting ${cafe.name} again today! As a valued regular, would you mind leaving us a quick Google review? It helps our small independent cafe enormously: ${reviewLink} Thank you so much! ⭐`;
+
+        await this.logOffer({
+          cafe_id: cafeId,
+          customer_id: cust.id,
+          type: 'review_request',
+          message: msg,
+        });
+
+        reviewSent++;
+        details.push({ job: 'review_request', customer: cust.name });
+      }
+    }
+
+    return {
+      success: true,
+      comeback_offers_sent: comebackSent,
+      birthday_offers_sent: birthdaySent,
+      review_requests_sent: reviewSent,
+      total_dispatched: comebackSent + birthdaySent + reviewSent,
+      details,
+    };
+  },
+
+  // ================= INBOUND WHATSAPP STOP / START HANDLER =================
+  async handleCustomerReply(phone: string, text: string): Promise<{
+    success: boolean;
+    customer_id?: string;
+    customer_name?: string;
+    marketing_consent?: boolean;
+    reply: string;
+  }> {
+    let cleanPhone = phone.replace(/^whatsapp:/i, '').trim();
+    if (cleanPhone && !cleanPhone.startsWith('+')) {
+      cleanPhone = '+' + cleanPhone;
+    }
+    const keyword = text.trim().toUpperCase();
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data } = await supabase.rpc('handle_whatsapp_incoming', {
+          p_phone: cleanPhone,
+          p_body: keyword,
+        });
+        if (data && data.success) {
+          return {
+            success: true,
+            customer_id: data.customer_id,
+            customer_name: data.name,
+            marketing_consent: data.marketing_consent,
+            reply: data.reply_message,
+          };
+        }
+      } catch (e) {
+        console.warn('RPC handle_whatsapp_incoming failed, running local:', e);
+      }
+    }
+
+    const store = loadLocalStore();
+    const custIndex = store.customers.findIndex(c => c.whatsapp_number.replace(/\s+/g, '') === cleanPhone.replace(/\s+/g, ''));
+    if (custIndex === -1) {
+      return { success: false, reply: 'Customer not found.' };
+    }
+
+    const cust = store.customers[custIndex];
+    let newConsent = cust.marketing_consent;
+    let reply = '';
+
+    if (['STOP', 'UNSUBSCRIBE', 'CANCEL', 'OPT OUT', 'OPTOUT', 'QUIT'].includes(keyword)) {
+      newConsent = false;
+      cust.marketing_consent = false;
+      cust.consent_at = null;
+      reply = 'You have been unsubscribed from WhatsApp offers. You will no longer receive promotional messages. Reply START at any time to opt back in.';
+    } else if (['START', 'YES', 'UNSTOP', 'SUBSCRIBE'].includes(keyword)) {
+      newConsent = true;
+      cust.marketing_consent = true;
+      cust.consent_at = new Date().toISOString();
+      reply = "Welcome back! You are now subscribed to loyalty treats and offers from your cafe. Reply STOP at any time to opt out.";
+    } else {
+      reply = 'Thank you! Reply STOP to opt out of offers or START to subscribe.';
+    }
+
+    store.customers[custIndex] = cust;
+    saveLocalStore(store);
+
+    return {
+      success: true,
+      customer_id: cust.id,
+      customer_name: cust.name,
+      marketing_consent: newConsent,
+      reply,
+    };
+  },
+
+  // Offer templates configuration
+  getOfferTemplates(cafeId: string = DEMO_CAFE_ID): OfferTemplates {
+    try {
+      const stored = localStorage.getItem(`cafeloop_templates_${cafeId}`);
+      if (stored) {
+        return { ...DEFAULT_OFFER_TEMPLATES, ...JSON.parse(stored) };
+      }
+    } catch (e) {
+      console.warn('Failed to parse stored templates', e);
+    }
+    return { ...DEFAULT_OFFER_TEMPLATES };
+  },
+
+  saveOfferTemplates(cafeId: string = DEMO_CAFE_ID, templates: Partial<OfferTemplates>): OfferTemplates {
+    const current = this.getOfferTemplates(cafeId);
+    const updated = { ...current, ...templates };
+    try {
+      localStorage.setItem(`cafeloop_templates_${cafeId}`, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save templates', e);
+    }
+    return updated;
+  },
+
+  // Reset demo store
+  resetDemoData(): void {
+    localStorage.removeItem(LOCAL_STORAGE_KEY);
+    loadLocalStore();
+    notifyOrderListeners();
+  },
+};
