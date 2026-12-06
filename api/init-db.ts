@@ -2,7 +2,7 @@ import pg from 'pg';
 
 const { Client } = pg;
 
-function pickPostgresUrl(): string {
+function pickPostgresUrls(): string[] {
   const priorityKeys = [
     'POSTGRES_URL_NON_POOLING',
     'POSTGRES_URL',
@@ -11,9 +11,12 @@ function pickPostgresUrl(): string {
     'DIRECT_URL',
   ];
 
+  const found: string[] = [];
   for (const key of priorityKeys) {
     const val = process.env[key];
-    if (val && val.trim()) return val.trim();
+    if (val && val.trim() && !found.includes(val.trim())) {
+      found.push(val.trim());
+    }
   }
 
   for (const [k, v] of Object.entries(process.env)) {
@@ -22,13 +25,36 @@ function pickPostgresUrl(): string {
         /_POSTGRES_URL$/.test(k) ||
         /_DATABASE_URL$/.test(k)) &&
       typeof v === 'string' &&
-      v.trim()
+      v.trim() &&
+      !found.includes(v.trim())
     ) {
-      return v.trim();
+      found.push(v.trim());
     }
   }
 
-  return '';
+  return found;
+}
+
+function buildPgClientConfig(connectionString: string): any {
+  try {
+    const parsed = new URL(connectionString);
+    return {
+      host: parsed.hostname,
+      port: Number(parsed.port || 5432),
+      user: decodeURIComponent(parsed.username),
+      password: decodeURIComponent(parsed.password),
+      database: parsed.pathname.replace(/^\//, '') || 'postgres',
+      ssl: { rejectUnauthorized: false },
+    };
+  } catch {
+    const stripped = connectionString
+      .replace(/([?&])sslmode=[^&]*(&?)/i, (_m, p1, p2) => (p2 ? p1 : ''))
+      .replace(/[?&]$/, '');
+    return {
+      connectionString: stripped,
+      ssl: { rejectUnauthorized: false },
+    };
+  }
 }
 
 const SCHEMA_SQL = `
@@ -319,9 +345,9 @@ notify pgrst, 'reload schema';
 
 export default async function handler(_req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
-  const connectionString = pickPostgresUrl();
+  const connectionUrls = pickPostgresUrls();
 
-  if (!connectionString) {
+  if (connectionUrls.length === 0) {
     res.status(200).json({
       ok: false,
       autoSetupAvailable: false,
@@ -330,28 +356,30 @@ export default async function handler(_req: any, res: any) {
     return;
   }
 
-  const client = new Client({
-    connectionString,
-    ssl: { rejectUnauthorized: false },
-  });
-
-  try {
-    await client.connect();
-    await client.query(SCHEMA_SQL);
-    await new Promise(resolve => setTimeout(resolve, 400));
-    res.status(200).json({ ok: true, autoSetupAvailable: true, initialized: true });
-  } catch (err: any) {
-    console.error('Auto init-db error:', err);
-    res.status(200).json({
-      ok: false,
-      autoSetupAvailable: true,
-      error: err?.message || 'Database initialization query failed',
-    });
-  } finally {
+  let lastError: any = null;
+  for (const connStr of connectionUrls) {
+    const client = new Client(buildPgClientConfig(connStr));
     try {
-      await client.end();
-    } catch {
-      // ignore close errors
+      await client.connect();
+      await client.query(SCHEMA_SQL);
+      await new Promise(resolve => setTimeout(resolve, 600));
+      res.status(200).json({ ok: true, autoSetupAvailable: true, initialized: true });
+      return;
+    } catch (err: any) {
+      lastError = err;
+      console.error('Auto init-db attempt failed:', err?.message || err);
+    } finally {
+      try {
+        await client.end();
+      } catch {
+        // ignore close errors
+      }
     }
   }
+
+  res.status(200).json({
+    ok: false,
+    autoSetupAvailable: true,
+    error: lastError?.message || 'Database initialization query failed',
+  });
 }
