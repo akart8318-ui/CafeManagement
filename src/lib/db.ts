@@ -155,6 +155,7 @@ function isMissingTableError(err: any): boolean {
 }
 
 let autoSchemaPromise: Promise<{ ok: boolean; autoSetupAvailable?: boolean; error?: string }> | null = null;
+let didAutoSeedMenu = false;
 
 async function tryAutoInitializeSchema(): Promise<{
   ok: boolean;
@@ -510,13 +511,43 @@ export const db = {
   async getMenuItems(cafeId: string = DEMO_CAFE_ID): Promise<MenuItem[]> {
     await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('menu_items')
         .select('*')
         .eq('cafe_id', cafeId)
         .order('category')
         .order('name');
-      if (!error && data) {
+
+      if (error && isMissingTableError(error)) {
+        const init = await tryAutoInitializeSchema();
+        if (init.ok) {
+          const retry = await supabase
+            .from('menu_items')
+            .select('*')
+            .eq('cafe_id', cafeId)
+            .order('category')
+            .order('name');
+          data = retry.data;
+          error = retry.error;
+        }
+      }
+
+      if (!error && data && data.length === 0 && !didAutoSeedMenu) {
+        didAutoSeedMenu = true;
+        const seedRes = await this.seedSupabaseDatabase(cafeId);
+        if (seedRes.success) {
+          const retry = await supabase
+            .from('menu_items')
+            .select('*')
+            .eq('cafe_id', cafeId)
+            .order('category')
+            .order('name');
+          data = retry.data;
+          error = retry.error;
+        }
+      }
+
+      if (!error && data && data.length > 0) {
         return (data as MenuItem[]).filter(item => item.is_available);
       }
     }
@@ -528,13 +559,43 @@ export const db = {
   async getAllMenuItems(cafeId: string = DEMO_CAFE_ID): Promise<MenuItem[]> {
     await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('menu_items')
         .select('*')
         .eq('cafe_id', cafeId)
         .order('category')
         .order('name');
-      if (!error && data) return data as MenuItem[];
+
+      if (error && isMissingTableError(error)) {
+        const init = await tryAutoInitializeSchema();
+        if (init.ok) {
+          const retry = await supabase
+            .from('menu_items')
+            .select('*')
+            .eq('cafe_id', cafeId)
+            .order('category')
+            .order('name');
+          data = retry.data;
+          error = retry.error;
+        }
+      }
+
+      if (!error && data && data.length === 0 && !didAutoSeedMenu) {
+        didAutoSeedMenu = true;
+        const seedRes = await this.seedSupabaseDatabase(cafeId);
+        if (seedRes.success) {
+          const retry = await supabase
+            .from('menu_items')
+            .select('*')
+            .eq('cafe_id', cafeId)
+            .order('category')
+            .order('name');
+          data = retry.data;
+          error = retry.error;
+        }
+      }
+
+      if (!error && data && data.length > 0) return data as MenuItem[];
     }
 
     const store = loadLocalStore();
