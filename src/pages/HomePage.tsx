@@ -146,7 +146,7 @@ export const HomePage: React.FC = () => {
                   My Rewards &amp; Vouchers
                 </h3>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  View and redeem your unlocked free coffee vouchers
+                  View and redeem your unlocked free tea vouchers
                 </p>
               </div>
             </div>

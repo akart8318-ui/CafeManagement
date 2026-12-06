@@ -59,7 +59,7 @@ export const MenuCard: React.FC<MenuCardProps> = ({ item }) => {
           {item.earns_stamp && (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-[#FAF4E6] text-[#173A2C] border border-[#D4A13E]/60">
               <Coffee className="w-3 h-3 text-[#C48F2D]" />
-              <span>Earns stamp</span>
+              <span>+1 Stamp</span>
             </span>
           )}
         </div>

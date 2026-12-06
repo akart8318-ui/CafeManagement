@@ -98,7 +98,7 @@ export interface Reward {
   cafe_id: string;
   customer_id: string;
   code: string; // FREE-XXXX
-  type: string; // 'free_coffee'
+  type: string; // 'free_tea'
   status: RewardStatus;
   expires_at?: string | null;
   redeemed_at?: string | null;

@@ -61,7 +61,7 @@ export const OwnerNavbar: React.FC = () => {
 
               <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#173A2C] text-[11px] font-semibold text-[#FAF4E6]/90 border border-[#D4A13E]/40 ml-2">
                 <span className={`w-2 h-2 rounded-full ${isSupabase ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                <span>{isSupabase ? 'Database Live' : 'Local Preview'}</span>
+                <span>{isSupabase ? 'Online Cloud Sync' : 'Online Sync Ready'}</span>
               </span>
             </div>
 

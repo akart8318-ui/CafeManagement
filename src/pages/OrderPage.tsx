@@ -168,11 +168,11 @@ export const OrderPage: React.FC = () => {
               <span className="font-bold text-[#FAF4E6]">
                 {deviceCustomer
                   ? `Hi ${deviceCustomer.name.split(' ')[0]}, view your stamp card`
-                  : `Globe Coffee Club • Earn Stamps`}
+                  : `Order any item to earn 1 stamp`}
               </span>
             </div>
             <span className="font-extrabold text-[#D4A13E] flex items-center shrink-0">
-              {cafe?.stamp_target || 5} = 1 Free <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+              {cafe?.stamp_target || 5} = 1 Free Tea <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
             </span>
           </div>
         </div>

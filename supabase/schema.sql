@@ -94,7 +94,7 @@ create table if not exists rewards (
   cafe_id uuid not null references cafes(id) on delete cascade,
   customer_id uuid not null references customers(id) on delete cascade,
   code text not null,
-  type text not null default 'free_coffee',
+  type text not null default 'free_tea',
   status text not null default 'active' check (status in ('active', 'redeemed', 'expired')),
   expires_at timestamptz,
   redeemed_at timestamptz,
@@ -235,14 +235,10 @@ begin
   select * into v_cafe from cafes where id = v_order.cafe_id;
   v_stamp_target := coalesce(v_cafe.stamp_target, 5);
 
-  -- Check if order items earn stamp
-  for v_item in select * from jsonb_array_elements(v_order.items)
-  loop
-    if (v_item->>'earns_stamp')::boolean is true then
-      v_has_stamp_item := true;
-      exit;
-    end if;
-  end loop;
+  -- Check if order items earn stamp (every menu item qualifies: any completed order marks 1 stamp)
+  if jsonb_array_length(coalesce(v_order.items, '[]'::jsonb)) > 0 then
+    v_has_stamp_item := true;
+  end if;
 
   -- If order has customer attached
   if v_order.customer_id is not null then
@@ -295,7 +291,7 @@ begin
           v_order.cafe_id,
           v_order.customer_id,
           v_new_reward_code,
-          'free_coffee',
+          'free_tea',
           'active',
           now() + interval '30 days'
         );

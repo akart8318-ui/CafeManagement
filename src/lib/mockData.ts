@@ -40,7 +40,7 @@ const item = (
   price,
   half_price: options.half_price ?? null,
   dietary: options.dietary ?? 'veg',
-  earns_stamp: options.earns_stamp ?? false,
+  earns_stamp: options.earns_stamp ?? true,
   is_available: true,
 });
 
@@ -76,7 +76,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
   item(23, 'Cold Coffee With Ice Cream', 'Coffee', 85, { earns_stamp: true }),
   item(24, 'Chocolate Coffee Crush', 'Coffee', 95, { earns_stamp: true }),
   item(25, 'Ice Black Coffee', 'Coffee', 50, { earns_stamp: true }),
-  item(26, 'Ice Tea', 'Coffee', 50, { earns_stamp: false }),
+  item(26, 'Ice Tea', 'Coffee', 50, { earns_stamp: true }),
 
   // DESI DRINKS (Veg)
   item(27, 'Kaju Milk', 'Desi Drinks', 40),
@@ -826,7 +826,7 @@ export const INITIAL_REWARDS: Reward[] = [
     cafe_id: DEMO_CAFE_ID,
     customer_id: 'c0000000-0000-0000-0000-000000000031',
     code: 'FREE-8492',
-    type: 'free_coffee',
+    type: 'free_tea',
     status: 'active',
     expires_at: new Date(now + 25 * day).toISOString(),
     redeemed_at: null,

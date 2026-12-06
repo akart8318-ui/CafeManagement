@@ -146,7 +146,7 @@ export const RewardPage: React.FC = () => {
               <p className="text-xs text-stone-500 max-w-xs mx-auto mt-1 leading-relaxed">
                 {codeParam
                   ? 'Double check the code provided by the cafe, or view your stamp card to see your current progress.'
-                  : `Collect ${cafe?.stamp_target || 5} coffee stamps to automatically earn a FREE-XXXX voucher!`}
+                  : `Collect ${cafe?.stamp_target || 5} stamps on any orders to earn a FREE-XXXX voucher for 1 Free Tea!`}
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
@@ -181,7 +181,7 @@ export const RewardPage: React.FC = () => {
                 <span>Stamp Target Reached!</span>
               </div>
               <h1 className="text-2xl font-serif font-bold text-[#173A2C] tracking-tight">
-                {isRedeemed ? 'Free Coffee Voucher' : 'Your Free Coffee is Ready!'}
+                {isRedeemed ? 'Free Tea Voucher' : 'Your Free Tea is Ready!'}
               </h1>
               <p className="text-xs text-stone-600">
                 Congratulations <span className="font-bold text-[#173A2C]">{customerName}</span>, thank you for loving {cafe?.name}.
@@ -251,7 +251,7 @@ export const RewardPage: React.FC = () => {
                     : 'Show this screen or quote this code at Globe Bakers counter.'}
                 </p>
                 <p className="text-[11px] text-[#FAF4E6]/65">
-                  Valid on Coffee, Cold Coffee, or Specialty Bakes
+                  Valid for 1 Complimentary Tea (Hot Tea or Kulhad Tea)
                 </p>
               </div>
             </div>

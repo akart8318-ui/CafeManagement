@@ -112,18 +112,18 @@ export const StampCard: React.FC<StampCardProps> = ({
         {isComplete ? (
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#D4A13E]/20 border border-[#D4A13E] text-[#D4A13E] text-sm font-bold">
             <Sparkles className="w-4 h-4" />
-            <span>Target reached! 1 free coffee reward unlocked!</span>
+            <span>Target reached! 1 Free Tea reward unlocked!</span>
           </div>
         ) : (
           <p className="text-base font-extrabold text-[#FAF4E6] tracking-tight">
             <span className="underline decoration-2 underline-offset-4 decoration-[#D4A13E] text-[#D4A13E]">
-              {remaining} more coffee{remaining === 1 ? '' : 's'}
+              {remaining} more order{remaining === 1 ? '' : 's'}
             </span>{' '}
-            = 1 free
+            = 1 Free Tea
           </p>
         )}
         <p className="text-xs text-[#FAF4E6]/70 mt-1">
-          Collect stamps automatically on every coffee &amp; cold coffee order
+          Order any item to earn 1 stamp • Complete {stampTarget} stamps for 1 Free Tea
         </p>
       </div>
 

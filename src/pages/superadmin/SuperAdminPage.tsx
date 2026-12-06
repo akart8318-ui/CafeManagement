@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCafe } from '../../context/CafeContext';
 import { useAuth } from '../../context/AuthContext';
 import { db, OfferTemplates, DEFAULT_OFFER_TEMPLATES, DEFAULT_AUTOMATION_CONFIG } from '../../lib/db';
+import { setRuntimeSupabaseCredentials } from '../../lib/supabase';
 import {
   MenuItem,
   Customer,
@@ -46,10 +47,15 @@ import {
   Database,
   AlertTriangle,
   RefreshCw,
+  Receipt,
+  Clock,
+  Flame,
+  CreditCard,
+  Link2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
-type AdminTab = 'branding' | 'menu' | 'customers' | 'whatsapp' | 'system';
+type AdminTab = 'branding' | 'menu' | 'orders' | 'customers' | 'whatsapp' | 'system';
 
 const THEME_PRESETS = [
   { name: 'Globe Forest Green', accent: '#173A2C', gold: '#D4A13E' },
@@ -141,6 +147,9 @@ export const SuperAdminPage: React.FC = () => {
     error?: string;
   } | null>(null);
   const [isSeedingDb, setIsSeedingDb] = useState(false);
+  const [runtimeUrl, setRuntimeUrl] = useState('');
+  const [runtimeAnonKey, setRuntimeAnonKey] = useState('');
+  const [isConnectingDb, setIsConnectingDb] = useState(false);
 
   // Load initial data
   const loadAllData = async () => {
@@ -192,10 +201,24 @@ export const SuperAdminPage: React.FC = () => {
   useEffect(() => {
     loadAllData();
     if (!cafe) return;
-    const unsub = db.subscribeToOrders(cafe.id, orders => {
+    const unsubOrders = db.subscribeToOrders(cafe.id, orders => {
       setLiveOrders(orders);
     });
-    return () => unsub();
+    const unsubCustomers = db.subscribeToCustomers(cafe.id, async custList => {
+      setCustomers(custList);
+      const stampMap: Record<string, number> = {};
+      await Promise.all(
+        custList.map(async c => {
+          const s = await db.getCustomerStampsSinceLastReward(cafe.id, c.id);
+          stampMap[c.id] = s.length;
+        })
+      );
+      setCustomerStampsMap(stampMap);
+    });
+    return () => {
+      unsubOrders();
+      unsubCustomers();
+    };
   }, [cafe?.id]);
 
   // Logo Upload Handler
@@ -462,10 +485,58 @@ export const SuperAdminPage: React.FC = () => {
         await loadAllData();
         showToast('Synced Globe Bakers cafe profile & 117 menu items into Supabase database!');
       } else {
-        showToast(`Database seed error: ${res.error}`);
+        showToast(`Database seed note: ${res.error}`);
       }
     } finally {
       setIsSeedingDb(false);
+    }
+  };
+
+  const handleConnectRuntimeSupabase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const url = runtimeUrl.trim();
+    const key = runtimeAnonKey.trim();
+    if (!url || !key) {
+      showToast('Please paste both Supabase Project URL and Anon Key.');
+      return;
+    }
+    setIsConnectingDb(true);
+    try {
+      const ok = setRuntimeSupabaseCredentials(url, key);
+      if (!ok) {
+        showToast('Invalid Supabase URL or Key format.');
+        return;
+      }
+      await refreshCafe();
+      await loadAllData();
+      showToast('Connected to Supabase! Refreshing live cloud store...');
+    } finally {
+      setIsConnectingDb(false);
+    }
+  };
+
+  const handleSuperStartPreparing = async (orderId: string) => {
+    await db.updateOrderStatus(orderId, 'preparing');
+    showToast('Order marked as Preparing.');
+  };
+
+  const handleSuperMarkPaid = async (orderId: string) => {
+    await db.markOrderPaid(orderId, 'upi');
+    showToast('Order payment confirmed!');
+  };
+
+  const handleSuperCompleteOrder = async (orderId: string) => {
+    const res = await db.completeOrder(orderId);
+    await loadAllData();
+    if (res.stamp_awarded) {
+      if (res.reward_created) {
+        confetti({ particleCount: 70, spread: 60 });
+        showToast(`Order completed! +1 Stamp awarded & 🎉 FREE TEA unlocked (${res.reward_created})!`);
+      } else {
+        showToast('Order completed! Customer recorded & +1 loyalty stamp awarded.');
+      }
+    } else {
+      showToast('Order marked completed & customer record updated.');
     }
   };
 
@@ -497,7 +568,7 @@ export const SuperAdminPage: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-[#D4A13E] font-medium">
-                Master Control • {isSupabase ? 'Supabase Cloud' : 'Local Live Store'}
+                Master Control • {isSupabase ? 'Online Cloud Sync' : 'Online Sync Ready'}
               </p>
             </div>
           </div>
@@ -538,40 +609,15 @@ export const SuperAdminPage: React.FC = () => {
           </div>
         )}
 
-        {/* Database Multi-Device Status Alert */}
-        {!isSupabase && (
-          <div className="p-4 rounded-2xl bg-amber-950/70 border border-amber-500/60 text-amber-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold text-amber-300">
-                  Cross-Device Database Not Connected Yet
-                </p>
-                <p className="text-amber-100/80 mt-0.5 leading-relaxed">
-                  Currently running in single-session memory (no localStorage). To receive orders across different phones, Owner &amp; Super Admin devices, add{' '}
-                  <code className="bg-black/40 px-1.5 py-0.5 rounded">VITE_SUPABASE_URL</code> and{' '}
-                  <code className="bg-black/40 px-1.5 py-0.5 rounded">VITE_SUPABASE_ANON_KEY</code> in Vercel / <code>.env</code> and run{' '}
-                  <code className="bg-black/40 px-1.5 py-0.5 rounded">supabase/schema.sql</code>.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => setActiveTab('system')}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 text-stone-950 font-extrabold text-xs shrink-0 cursor-pointer"
-            >
-              Database Setup
-            </button>
-          </div>
-        )}
-
         {/* Tab Bar */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {[
-            { id: 'branding', label: 'Brand, Logo & Links', icon: Store },
-            { id: 'menu', label: `Menu Manager (${menuItems.length})`, icon: UtensilsCrossed },
+            { id: 'orders', label: `Live Orders (${liveOrders.length})`, icon: Receipt },
             { id: 'customers', label: `Customers & Stamps (${customers.length})`, icon: Users },
+            { id: 'menu', label: `Menu Manager (${menuItems.length})`, icon: UtensilsCrossed },
+            { id: 'branding', label: 'Brand, Logo & Links', icon: Store },
             { id: 'whatsapp', label: 'Automated WhatsApp', icon: MessageSquare },
-            { id: 'system', label: 'Security & Backup', icon: KeyRound },
+            { id: 'system', label: 'Cloud Database & Security', icon: KeyRound },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -933,6 +979,131 @@ export const SuperAdminPage: React.FC = () => {
           </div>
         )}
 
+        {/* ================= TAB: LIVE ORDERS CONTROL ================= */}
+        {activeTab === 'orders' && (
+          <div className="bg-[#173A2C] rounded-3xl p-5 sm:p-6 border border-[#D4A13E]/50 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <h2 className="text-lg font-serif font-bold text-[#D4A13E]">
+                  Live Customer Orders &amp; Kitchen Control
+                </h2>
+                <p className="text-xs text-[#FAF4E6]/75">
+                  Every order placed from customer phones appears here. Confirm &amp; complete orders to award +1 loyalty stamp (5 stamps = 1 Free Tea).
+                </p>
+              </div>
+              <button
+                onClick={loadAllData}
+                className="px-3.5 py-2 rounded-xl bg-[#0F281E] border border-[#D4A13E]/40 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#D4A13E]" />
+                <span>Refresh Orders</span>
+              </button>
+            </div>
+
+            {liveOrders.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-[#0F281E] border border-white/10 text-center text-xs text-[#FAF4E6]/70">
+                No table orders received yet. Orders submitted from `/order` will show up here immediately.
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                {liveOrders.slice(0, 50).map(order => {
+                  const cust = customers.find(c => c.id === order.customer_id);
+                  const orderStamps = cust ? customerStampsMap[cust.id] ?? 0 : 0;
+                  return (
+                    <div
+                      key={order.id}
+                      className="p-4 rounded-2xl bg-[#0F281E] border border-[#D4A13E]/25 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1.5 flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-xs font-black text-[#D4A13E]">
+                            #{order.id.slice(-4).toUpperCase()}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-white">
+                            Table {order.table_number}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                              order.status === 'new'
+                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                : order.status === 'preparing'
+                                ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                                : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            }`}
+                          >
+                            {order.status}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                              order.payment_status === 'paid'
+                                ? 'bg-emerald-900/70 text-emerald-300'
+                                : 'bg-stone-800 text-stone-300'
+                            }`}
+                          >
+                            {order.payment_status === 'paid' ? 'Paid ✓' : 'Payment Pending'}
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-[#FAF4E6] font-semibold flex items-center gap-2 flex-wrap">
+                          <span>{cust?.name || 'Guest Customer'}</span>
+                          {cust?.whatsapp_number && (
+                            <span className="font-mono text-[#D4A13E]">
+                              • {formatPhoneDisplay(cust.whatsapp_number)}
+                            </span>
+                          )}
+                          {cust && (
+                            <span className="text-[11px] text-emerald-300 font-bold">
+                              ({orderStamps}/{cafe?.stamp_target || 5} stamps • {cust.visit_count} visits)
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-xs text-[#FAF4E6]/75">
+                          {order.items.map(i => `${i.quantity}x ${i.name}`).join(', ')} —{' '}
+                          <span className="font-extrabold text-[#D4A13E]">
+                            {cafe?.currency || '₹'}
+                            {Number(order.amount).toFixed(0)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        {order.payment_status !== 'paid' && (
+                          <button
+                            onClick={() => handleSuperMarkPaid(order.id)}
+                            className="px-3 py-2 rounded-xl bg-emerald-950 hover:bg-emerald-900 border border-emerald-600/50 text-emerald-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>Mark Paid</span>
+                          </button>
+                        )}
+                        {order.status === 'new' && (
+                          <button
+                            onClick={() => handleSuperStartPreparing(order.id)}
+                            className="px-3 py-2 rounded-xl bg-sky-950 hover:bg-sky-900 border border-sky-600/50 text-sky-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Flame className="w-3.5 h-3.5" />
+                            <span>Start Prep</span>
+                          </button>
+                        )}
+                        {order.status !== 'completed' && (
+                          <button
+                            onClick={() => handleSuperCompleteOrder(order.id)}
+                            className="px-3.5 py-2 rounded-xl bg-[#D4A13E] hover:bg-[#e5b34c] text-[#0F281E] text-xs font-extrabold inline-flex items-center gap-1 shadow-gold cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Complete &amp; +1 Stamp</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ================= TAB 3: CUSTOMERS & STAMPS CONTROL ================= */}
         {activeTab === 'customers' && (
           <div className="bg-[#173A2C] rounded-3xl p-5 sm:p-6 border border-[#D4A13E]/50 space-y-5">
@@ -942,7 +1113,7 @@ export const SuperAdminPage: React.FC = () => {
                   Customer Profiles, Loyalty Stamps &amp; Rewards
                 </h2>
                 <p className="text-xs text-[#FAF4E6]/70">
-                  Add customers manually, adjust coffee stamps (+1/-1), issue reward vouchers, or delete profiles.
+                  Customers are added automatically when they order. Adjust loyalty stamps (+1/-1 — 5 stamps = 1 Free Tea) or issue vouchers.
                 </p>
               </div>
               <button
@@ -1319,8 +1490,8 @@ export const SuperAdminPage: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <div className="p-3 rounded-2xl bg-[#0F281E] border border-white/10">
                   <span className="text-[10px] text-[#D4A13E] uppercase font-bold block">Status</span>
-                  <span className={`text-sm font-extrabold ${dbHealth?.connected ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {dbHealth?.connected ? 'Connected ✓' : dbHealth?.configured ? 'Connection Error' : 'Not Configured'}
+                  <span className={`text-sm font-extrabold ${dbHealth?.connected ? 'text-emerald-400' : 'text-[#D4A13E]'}`}>
+                    {dbHealth?.connected ? 'Connected ✓' : dbHealth?.configured ? 'Run schema.sql' : 'Ready to Connect'}
                   </span>
                 </div>
                 <div className="p-3 rounded-2xl bg-[#0F281E] border border-white/10">
@@ -1341,9 +1512,49 @@ export const SuperAdminPage: React.FC = () => {
                 </div>
               </div>
 
-              {dbHealth?.error && (
-                <div className="p-3 rounded-xl bg-red-950/60 border border-red-700/60 text-xs text-red-200">
-                  {dbHealth.error}
+              {!dbHealth?.connected && (
+                <div className="p-5 rounded-2xl bg-[#0F281E] border border-[#D4A13E]/40 space-y-4">
+                  <div className="space-y-1.5">
+                    <h3 className="text-sm font-extrabold text-[#D4A13E] flex items-center gap-2">
+                      <Link2 className="w-4 h-4" />
+                      <span>Enable Multi-Device Online Database (Supabase)</span>
+                    </h3>
+                    <p className="text-xs text-[#FAF4E6]/80 leading-relaxed">
+                      1. On your Vercel Project dashboard, open <strong>Storage → Add → Supabase</strong> and click Connect (Vercel sets <code>SUPABASE_URL</code> &amp; <code>SUPABASE_ANON_KEY</code> automatically — then redeploy).<br />
+                      2. Run <code className="text-[#D4A13E]">supabase/schema.sql</code> and <code className="text-[#D4A13E]">supabase/seed.sql</code> in the Supabase SQL Editor.<br />
+                      3. Or paste your Supabase URL &amp; Anon Key below to connect right now:
+                    </p>
+                  </div>
+
+                  {dbHealth?.configured && dbHealth?.error && (
+                    <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-600/50 text-xs text-amber-200">
+                      Setup note: {dbHealth.error}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleConnectRuntimeSupabase} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input
+                      type="url"
+                      value={runtimeUrl}
+                      onChange={e => setRuntimeUrl(e.target.value)}
+                      placeholder="https://your-project.supabase.co"
+                      className="px-3.5 py-2.5 bg-[#173A2C] border border-[#D4A13E]/40 rounded-xl text-xs text-[#FAF4E6]"
+                    />
+                    <input
+                      type="password"
+                      value={runtimeAnonKey}
+                      onChange={e => setRuntimeAnonKey(e.target.value)}
+                      placeholder="Supabase Anon / Public Key"
+                      className="px-3.5 py-2.5 bg-[#173A2C] border border-[#D4A13E]/40 rounded-xl text-xs text-[#FAF4E6]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isConnectingDb}
+                      className="px-4 py-2.5 rounded-xl bg-[#D4A13E] text-[#0F281E] font-extrabold text-xs cursor-pointer"
+                    >
+                      {isConnectingDb ? 'Connecting...' : 'Connect & Test Database'}
+                    </button>
+                  </form>
                 </div>
               )}
             </div>

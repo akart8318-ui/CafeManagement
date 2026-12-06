@@ -61,7 +61,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({ isOpen, onClose }) =
               <span>Unticked Marketing Consent by Default</span>
             </div>
             <p className="text-stone-600 text-[11px]">
-              The "Send me offers on WhatsApp" checkbox is <strong>unticked by default</strong>. If left unticked, you will still earn stamps and receive free coffee rewards, but you will never receive promotional messages.
+              The "Send me offers on WhatsApp" checkbox is <strong>unticked by default</strong>. If left unticked, you will still earn stamps and receive free tea rewards, but you will never receive promotional messages.
             </p>
           </div>
 

@@ -138,6 +138,14 @@ export const SettingsPage: React.FC = () => {
     }
   }, [cafe]);
 
+  useEffect(() => {
+    if (!cafe) return;
+    const unsubCustomers = db.subscribeToCustomers(cafe.id, custs => {
+      setCustomersList(custs);
+    });
+    return () => unsubCustomers();
+  }, [cafe]);
+
   const loadMenuItems = async (cafeId: string) => {
     setMenuLoading(true);
     try {

@@ -98,7 +98,7 @@ export const RedeemModal: React.FC<RedeemModalProps> = ({
               <h2 className="text-base font-extrabold text-white leading-tight">
                 Redeem Reward Code
               </h2>
-              <p className="text-xs text-stone-400">Validate and mark customer free drink voucher</p>
+              <p className="text-xs text-stone-400">Validate and mark customer Free Tea voucher</p>
             </div>
           </div>
           <button
@@ -174,7 +174,7 @@ export const RedeemModal: React.FC<RedeemModalProps> = ({
                     {result.error ||
                       `Code "${result.reward?.code}" marked redeemed for ${
                         result.customer?.name || 'Customer'
-                      }. Free drink confirmed!`}
+                      }. Free Tea confirmed!`}
                   </p>
                   {result.reward?.redeemed_at && (
                     <p className="text-[11px] opacity-75 font-mono">

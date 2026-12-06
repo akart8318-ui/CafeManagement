@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase, isSupabaseConfigured, ensureSupabaseInitialized } from './supabase';
 import {
   Cafe,
   MenuItem,
@@ -101,18 +101,51 @@ function loadLocalStore(): LocalStore {
   return memoryStore;
 }
 
-function saveLocalStore(store: LocalStore) {
-  memoryStore = store;
-  window.dispatchEvent(new Event('cafeloop_store_update'));
-}
+// Cross-tab in-memory sync channel (no localStorage used)
+const syncChannel: BroadcastChannel | null =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('globe_cafe_sync') : null;
 
 // In-memory subscribers
 type OrderListener = (orders: Order[]) => void;
+type CustomerListener = (customers: Customer[]) => void;
 const orderListeners = new Set<OrderListener>();
+const customerListeners = new Set<CustomerListener>();
 
 function notifyOrderListeners() {
   const store = loadLocalStore();
   orderListeners.forEach(listener => listener([...store.orders]));
+}
+
+function notifyCustomerListeners() {
+  const store = loadLocalStore();
+  const sorted = [...store.customers].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+  customerListeners.forEach(listener => listener(sorted));
+}
+
+function saveLocalStore(store: LocalStore, broadcast: boolean = true) {
+  memoryStore = store;
+  window.dispatchEvent(new Event('cafeloop_store_update'));
+  notifyCustomerListeners();
+  if (broadcast && syncChannel) {
+    try {
+      syncChannel.postMessage({ type: 'SYNC_STORE', store });
+    } catch {
+      // ignore serialization edge cases
+    }
+  }
+}
+
+if (syncChannel) {
+  syncChannel.onmessage = event => {
+    if (event.data?.type === 'SYNC_STORE' && event.data.store) {
+      memoryStore = event.data.store;
+      notifyOrderListeners();
+      notifyCustomerListeners();
+      window.dispatchEvent(new Event('cafeloop_store_update'));
+    }
+  };
 }
 
 export const db = {
@@ -241,6 +274,7 @@ export const db = {
 
   // ================= CAFE =================
   async getCafe(cafeId: string = DEMO_CAFE_ID): Promise<Cafe> {
+    await ensureSupabaseInitialized();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('cafes')
@@ -433,6 +467,7 @@ export const db = {
       birthday_month?: number | null;
     }
   ): Promise<Customer> {
+    await ensureSupabaseInitialized();
     const cleanNumber = customerData.whatsapp_number.trim();
 
     if (isSupabaseConfigured && supabase) {
@@ -445,13 +480,15 @@ export const db = {
         .maybeSingle();
 
       if (existing) {
-        // Update consent if changed
-        if (customerData.marketing_consent !== existing.marketing_consent) {
+        if (
+          customerData.marketing_consent !== existing.marketing_consent ||
+          (customerData.name && customerData.name !== existing.name)
+        ) {
           const { data: updated } = await supabase
             .from('customers')
             .update({
               marketing_consent: customerData.marketing_consent,
-              consent_at: customerData.marketing_consent ? new Date().toISOString() : null,
+              consent_at: customerData.marketing_consent ? new Date().toISOString() : existing.consent_at,
               name: customerData.name || existing.name,
             })
             .eq('id', existing.id)
@@ -478,10 +515,17 @@ export const db = {
         .select()
         .single();
 
-      if (!error && created) return created as Customer;
+      if (!error && created) {
+        window.dispatchEvent(new Event('cafeloop_store_update'));
+        return created as Customer;
+      }
+      if (error) {
+        console.error('Supabase findOrCreateCustomer error:', error);
+        throw new Error(`Database error saving customer: ${error.message}`);
+      }
     }
 
-    // Local fallback
+    // In-memory store (when Supabase is not configured)
     const store = loadLocalStore();
     const existingIndex = store.customers.findIndex(
       c => c.cafe_id === cafeId && c.whatsapp_number === cleanNumber
@@ -515,7 +559,7 @@ export const db = {
       created_at: new Date().toISOString(),
     };
 
-    store.customers.push(newCustomer);
+    store.customers.unshift(newCustomer);
     saveLocalStore(store);
     return newCustomer;
   },
@@ -682,6 +726,7 @@ export const db = {
     payment_method?: PaymentMethod;
     notes?: string | null;
   }): Promise<Order> {
+    await ensureSupabaseInitialized();
     const nowIso = new Date().toISOString();
     const orderData = {
       cafe_id: params.cafe_id,
@@ -700,12 +745,35 @@ export const db = {
     let createdOrder: Order;
 
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('orders')
         .insert(orderData)
         .select()
         .single();
-      if (!error && data) {
+
+      // Defensive fallback if Supabase table hasn't added newer payment_* columns yet
+      if (error && (error.message?.includes('column') || error.code === '42703' || error.code === 'PGRST204')) {
+        const coreInsert = {
+          cafe_id: params.cafe_id,
+          customer_id: params.customer_id || null,
+          table_number: params.table_number,
+          items: params.items,
+          amount: params.amount,
+          status: 'new' as const,
+          notes: params.notes || null,
+          created_at: nowIso,
+        };
+        const retry = await supabase.from('orders').insert(coreInsert).select().single();
+        data = retry.data;
+        error = retry.error;
+      }
+
+      if (error) {
+        console.error('Supabase createOrder failed:', error);
+        throw new Error(`Could not save order to database: ${error.message}`);
+      }
+
+      if (data) {
         createdOrder = data as Order;
         if (createdOrder.customer_id) {
           this.triggerAutomatedWhatsAppOrderEvent(createdOrder.cafe_id, createdOrder.customer_id, 'order_confirmation', createdOrder).catch(() => {});
@@ -871,12 +939,78 @@ export const db = {
         p_order_id: orderId,
       });
       if (!error && data) {
+        const ord = await this.getOrderById(orderId);
+        if (ord?.customer_id) {
+          const updatedStamps = await this.getCustomerStampsSinceLastReward(ord.cafe_id, ord.customer_id);
+          const cafeObj = await this.getCafe(ord.cafe_id);
+          this.triggerAutomatedWhatsAppOrderEvent(ord.cafe_id, ord.customer_id, 'order_ready', ord, {
+            stamps: String(updatedStamps.length),
+            stamp_target: String(cafeObj.stamp_target || 5),
+            reward_code: data.reward_created || '',
+          }).catch(() => {});
+        }
         return {
           success: data.success,
           stamp_awarded: data.stamp_awarded,
           reward_created: data.reward_created,
         };
       }
+
+      // Direct Supabase table fallback if RPC not available
+      const ord = await this.getOrderById(orderId);
+      if (!ord) return { success: false, stamp_awarded: false, reward_created: null };
+      if (ord.status === 'completed') return { success: true, stamp_awarded: false, reward_created: null };
+
+      await supabase.from('orders').update({ status: 'completed' }).eq('id', orderId);
+      let stampAwardedSupa = false;
+      let rewardCodeSupa: string | null = null;
+
+      if (ord.customer_id) {
+        const cust = await this.getCustomerById(ord.customer_id);
+        if (cust) {
+          await supabase
+            .from('customers')
+            .update({
+              visit_count: (cust.visit_count || 0) + 1,
+              last_visit_at: new Date().toISOString(),
+              favourite_item: ord.items[0]?.name || cust.favourite_item,
+            })
+            .eq('id', cust.id);
+
+          if (ord.items.length > 0) {
+            const { data: existingStamp } = await supabase
+              .from('stamps')
+              .select('id')
+              .eq('order_id', ord.id)
+              .maybeSingle();
+
+            if (!existingStamp) {
+              await supabase.from('stamps').insert({
+                cafe_id: ord.cafe_id,
+                customer_id: cust.id,
+                order_id: ord.id,
+              });
+              stampAwardedSupa = true;
+            }
+
+            const activeStamps = await this.getCustomerStampsSinceLastReward(ord.cafe_id, cust.id);
+            const cafeObj = await this.getCafe(ord.cafe_id);
+            const target = cafeObj.stamp_target || 5;
+            if (activeStamps.length >= target) {
+              const rew = await this.createManualReward(ord.cafe_id, cust.id);
+              rewardCodeSupa = rew.code;
+            }
+
+            this.triggerAutomatedWhatsAppOrderEvent(ord.cafe_id, cust.id, 'order_ready', ord, {
+              stamps: String(activeStamps.length),
+              stamp_target: String(target),
+              reward_code: rewardCodeSupa || '',
+            }).catch(() => {});
+          }
+        }
+      }
+
+      return { success: true, stamp_awarded: stampAwardedSupa, reward_created: rewardCodeSupa };
     }
 
     const store = loadLocalStore();
@@ -920,8 +1054,8 @@ export const db = {
 
         store.customers[custIndex] = cust;
 
-        // Stamp rule: check if any item in order earns_stamp
-        const hasStampItem = order.items.some(item => item.earns_stamp);
+        // Stamp rule: EVERY item ordered earns 1 stamp per completed order
+        const hasStampItem = Array.isArray(order.items) && order.items.length > 0;
         if (hasStampItem) {
           const existingStamp = store.stamps.find(s => s.order_id === order.id);
           if (!existingStamp) {
@@ -956,7 +1090,7 @@ export const db = {
                 cafe_id: order.cafe_id,
                 customer_id: cust.id,
                 code: rewardCreatedCode,
-                type: 'free_coffee',
+                type: 'free_tea',
                 status: 'active',
                 expires_at: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
                 redeemed_at: null,
@@ -1188,6 +1322,48 @@ export const db = {
 
     return () => {
       orderListeners.delete(callback);
+      window.removeEventListener('cafeloop_store_update', handleWindowUpdate);
+    };
+  },
+
+  // Live customer subscription (Realtime + 5s polling in Supabase, BroadcastChannel in memory)
+  subscribeToCustomers(cafeId: string, callback: CustomerListener): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const channel = supabase
+        .channel(`public:customers:${cafeId}:${Math.random().toString(36).slice(2, 7)}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'customers', filter: `cafe_id=eq.${cafeId}` },
+          async () => {
+            const custs = await this.getAllCustomers(cafeId);
+            callback(custs);
+          }
+        )
+        .subscribe();
+
+      this.getAllCustomers(cafeId).then(callback);
+      const pollInterval = setInterval(() => {
+        this.getAllCustomers(cafeId).then(callback);
+      }, 5000);
+
+      return () => {
+        clearInterval(pollInterval);
+        if (supabase) {
+          supabase.removeChannel(channel);
+        }
+      };
+    }
+
+    customerListeners.add(callback);
+    this.getAllCustomers(cafeId).then(callback);
+
+    const handleWindowUpdate = () => {
+      this.getAllCustomers(cafeId).then(callback);
+    };
+    window.addEventListener('cafeloop_store_update', handleWindowUpdate);
+
+    return () => {
+      customerListeners.delete(callback);
       window.removeEventListener('cafeloop_store_update', handleWindowUpdate);
     };
   },
@@ -1765,7 +1941,7 @@ export const db = {
     const reviewLink = cafe.google_review_link || GLOBE_GOOGLE_REVIEW_URL;
     const instagramUrl = cafe.instagram_url || GLOBE_INSTAGRAM_URL;
     const rewardText = extra.reward_code
-      ? ` 🎉 FREE COFFEE UNLOCKED! Code: ${extra.reward_code}.`
+      ? ` 🎉 FREE TEA UNLOCKED! Code: ${extra.reward_code}.`
       : '';
 
     let message = '';
@@ -1991,7 +2167,7 @@ export const db = {
           cafe_id: cafeId,
           customer_id: customerId,
           code,
-          type: 'free_coffee',
+          type: 'free_tea',
           status: 'active',
           expires_at: expiresIso,
           created_at: nowIso,
@@ -2006,7 +2182,7 @@ export const db = {
       cafe_id: cafeId,
       customer_id: customerId,
       code,
-      type: 'free_coffee',
+      type: 'free_tea',
       status: 'active',
       expires_at: expiresIso,
       redeemed_at: null,

@@ -50,7 +50,7 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
-  const earnsStamp = cart.some(i => i.earns_stamp);
+  const earnsStamp = cart.length > 0;
 
   const handleOrderSubmission = async (customerData?: CustomerFormData) => {
     if (!cafe) return;
@@ -231,10 +231,10 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
                   </div>
                   <div className="text-xs">
                     <span className="font-bold text-[#173A2C] block">
-                      Earns a Globe Loyalty Coffee Stamp!
+                      Earns 1 Globe Loyalty Stamp!
                     </span>
                     <span className="text-stone-600 block mt-0.5">
-                      Collect {cafe?.stamp_target || 5} stamps to unlock a free coffee.
+                      Collect {cafe?.stamp_target || 5} stamps to get 1 Free Tea!
                     </span>
                   </div>
                 </div>

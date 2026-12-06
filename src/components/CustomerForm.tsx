@@ -151,7 +151,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
               Send me offers on WhatsApp
             </span>
             <span className="text-stone-500 mt-0.5 block leading-relaxed">
-              Receive free coffee vouchers, secret discounts & come-back treats. Never spam.
+              Receive free tea vouchers, secret discounts & come-back treats. Never spam.
             </span>
           </div>
         </label>

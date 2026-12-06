@@ -25,6 +25,7 @@ import {
 export const DashboardPage: React.FC = () => {
   const { cafe } = useCafe();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,6 +40,10 @@ export const DashboardPage: React.FC = () => {
       setLoading(false);
     });
 
+    const unsubCustomers = db.subscribeToCustomers(cafe.id, updated => {
+      setCustomers(updated);
+    });
+
     Promise.all([
       db.getAllRewards(cafe.id),
       db.getOffers(cafe.id),
@@ -47,7 +52,10 @@ export const DashboardPage: React.FC = () => {
       setOffers(off);
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      unsubCustomers();
+    };
   }, [cafe]);
 
   // Compute all metrics using demo orders dataset (200 orders)
@@ -477,8 +485,43 @@ export const DashboardPage: React.FC = () => {
 
         {/* ================= LIVE ORDERS BOARD ================= */}
         {(activeTab === 'all' || activeTab === 'live') && (
-          <div className="pt-2">
+          <div className="pt-2 space-y-6">
             <LiveOrdersBoard />
+
+            {/* Recent Customers & Visits (Live) */}
+            <div className="bg-stone-950/60 border border-stone-800 rounded-3xl p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                    <Users className="w-5 h-5 text-amber-400" />
+                    <span>Customer Directory &amp; Recent Guests ({customers.length})</span>
+                  </h2>
+                  <p className="text-xs text-stone-400 mt-0.5">
+                    Auto-updates when a customer places or completes an order.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {customers.slice(0, 8).map(cust => (
+                  <div
+                    key={cust.id}
+                    className="p-3.5 rounded-2xl bg-stone-900/70 border border-stone-800 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-white truncate">
+                        {cust.name || 'Cafe Guest'}
+                      </p>
+                      <p className="text-[11px] font-mono text-stone-400 truncate">
+                        {cust.whatsapp_number}
+                      </p>
+                    </div>
+                    <span className="px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-extrabold shrink-0">
+                      {cust.visit_count} {cust.visit_count === 1 ? 'visit' : 'visits'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </main>

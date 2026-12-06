@@ -126,8 +126,8 @@ export const LiveOrdersBoard: React.FC = () => {
       if (res.reward_created) {
         confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
         setToastMessage({
-          title: '🎉 FREE REWARD UNLOCKED!',
-          description: `${cust?.name || 'Customer'} reached ${target} stamps! Reward Code: ${res.reward_created}`,
+          title: '🎉 FREE TEA UNLOCKED!',
+          description: `${cust?.name || 'Customer'} reached ${target} stamps! Free Tea Code: ${res.reward_created}`,
           type: 'reward',
         });
       } else if (res.stamp_awarded) {
@@ -336,7 +336,7 @@ export const LiveOrdersBoard: React.FC = () => {
               columns.new.map(order => {
                 const cust = order.customer_id ? customers[order.customer_id] : null;
                 const stamps = order.customer_id ? customerStamps[order.customer_id] || 0 : 0;
-                const earnsStamp = order.items.some(i => i.earns_stamp);
+                const earnsStamp = order.items.length > 0;
 
                 return (
                   <div
@@ -433,7 +433,7 @@ export const LiveOrdersBoard: React.FC = () => {
                     {earnsStamp && (
                       <div className="text-[11px] font-medium text-stone-400 flex items-center gap-1.5">
                         <Coffee className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Order qualifies for 1 coffee loyalty stamp</span>
+                        <span>Order qualifies for 1 loyalty stamp (Free Tea target)</span>
                       </div>
                     )}
 
@@ -601,7 +601,7 @@ export const LiveOrdersBoard: React.FC = () => {
               columns.completed.slice(0, 10).map(order => {
                 const cust = order.customer_id ? customers[order.customer_id] : null;
                 const stamps = order.customer_id ? customerStamps[order.customer_id] || 0 : 0;
-                const earnsStamp = order.items.some(i => i.earns_stamp);
+                const earnsStamp = order.items.length > 0;
 
                 return (
                   <div

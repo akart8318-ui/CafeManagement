@@ -212,7 +212,7 @@ export const CardPage: React.FC = () => {
                       Reward Unlocked
                     </span>
                     <h3 className="font-extrabold text-base leading-tight">
-                      Free Coffee: {activeRewards[0].code}
+                      Free Tea: {activeRewards[0].code}
                     </h3>
                     <p className="text-xs text-[#FAF4E6]/80 mt-0.5">
                       Tap to view celebration &amp; voucher
