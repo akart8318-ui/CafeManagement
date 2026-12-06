@@ -143,6 +143,63 @@ async function ensureDatabaseReady(): Promise<void> {
   }
 }
 
+function isMissingTableError(err: any): boolean {
+  const msg = String(err?.message || '');
+  return Boolean(
+    err?.code === 'PGRST205' ||
+      err?.code === '42P01' ||
+      msg.includes('schema cache') ||
+      msg.includes('Could not find the table') ||
+      msg.includes('does not exist')
+  );
+}
+
+let autoSchemaPromise: Promise<{ ok: boolean; autoSetupAvailable?: boolean; error?: string }> | null = null;
+
+async function tryAutoInitializeSchema(): Promise<{
+  ok: boolean;
+  autoSetupAvailable?: boolean;
+  error?: string;
+}> {
+  if (autoSchemaPromise) return autoSchemaPromise;
+
+  autoSchemaPromise = (async () => {
+    try {
+      const res = await fetch('/api/init-db', { method: 'POST', cache: 'no-store' });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        if (data?.ok) {
+          await db.seedSupabaseDatabase(DEMO_CAFE_ID);
+          return { ok: true, autoSetupAvailable: true };
+        }
+        return {
+          ok: false,
+          autoSetupAvailable: Boolean(data?.autoSetupAvailable),
+          error: data?.error || 'Auto database initialization did not succeed.',
+        };
+      }
+      return {
+        ok: false,
+        autoSetupAvailable: false,
+        error: 'Database initializer endpoint not available.',
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        autoSetupAvailable: false,
+        error: err?.message || 'Failed contacting database initializer.',
+      };
+    }
+  })();
+
+  const result = await autoSchemaPromise;
+  if (!result.ok) {
+    autoSchemaPromise = null;
+  }
+  return result;
+}
+
 // Kick off hydration cleanly on startup
 ensureLocalStoreHydrated().catch(() => {});
 
@@ -202,6 +259,15 @@ export const db = {
     return isSupabaseConfigured;
   },
 
+  async autoInitializeSupabaseSchema(): Promise<{
+    ok: boolean;
+    autoSetupAvailable?: boolean;
+    error?: string;
+  }> {
+    await ensureDatabaseReady();
+    return tryAutoInitializeSchema();
+  },
+
   // ================= DATABASE HEALTH & SEED =================
   async getDatabaseHealth(cafeId: string = DEMO_CAFE_ID): Promise<{
     configured: boolean;
@@ -228,13 +294,26 @@ export const db = {
     }
 
     try {
-      const [cafeRes, menuRes, custRes, ordRes, logRes] = await Promise.all([
+      let [cafeRes, menuRes, custRes, ordRes, logRes] = await Promise.all([
         supabase.from('cafes').select('id', { count: 'exact', head: true }).eq('id', cafeId),
         supabase.from('menu_items').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
         supabase.from('customers').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
         supabase.from('orders').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
         supabase.from('whatsapp_logs').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
       ]);
+
+      if (cafeRes.error && isMissingTableError(cafeRes.error)) {
+        const init = await tryAutoInitializeSchema();
+        if (init.ok) {
+          [cafeRes, menuRes, custRes, ordRes, logRes] = await Promise.all([
+            supabase.from('cafes').select('id', { count: 'exact', head: true }).eq('id', cafeId),
+            supabase.from('menu_items').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
+            supabase.from('customers').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
+            supabase.from('orders').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
+            supabase.from('whatsapp_logs').select('id', { count: 'exact', head: true }).eq('cafe_id', cafeId),
+          ]);
+        }
+      }
 
       if (cafeRes.error) {
         return {
@@ -245,7 +324,9 @@ export const db = {
           customerCount: 0,
           orderCount: 0,
           logCount: 0,
-          error: cafeRes.error.message,
+          error: isMissingTableError(cafeRes.error)
+            ? 'Supabase tables not created yet. Click "Auto-Setup Tables" or run supabase/schema.sql in your Supabase SQL Editor.'
+            : cafeRes.error.message,
         };
       }
 
@@ -278,25 +359,28 @@ export const db = {
     }
 
     try {
-      // 1. Upsert cafe row
-      const { error: cafeErr } = await supabase.from('cafes').upsert({
-        id: cafeId,
-        name: INITIAL_CAFE.name,
-        tagline: INITIAL_CAFE.tagline,
-        location: INITIAL_CAFE.location,
-        logo_url: INITIAL_CAFE.logo_url,
-        accent_colour: INITIAL_CAFE.accent_colour,
-        gold_colour: INITIAL_CAFE.gold_colour,
-        currency: INITIAL_CAFE.currency,
-        timezone: INITIAL_CAFE.timezone,
-        google_review_link: INITIAL_CAFE.google_review_link,
-        instagram_url: INITIAL_CAFE.instagram_url,
-        stamp_target: INITIAL_CAFE.stamp_target,
-        comeback_days: INITIAL_CAFE.comeback_days,
-        table_count: INITIAL_CAFE.table_count,
-        wifi_ssid: INITIAL_CAFE.wifi_ssid,
-        wifi_password: INITIAL_CAFE.wifi_password,
-      });
+      // 1. Insert default cafe row only if it does not exist yet (preserve customized branding)
+      const { error: cafeErr } = await supabase.from('cafes').upsert(
+        {
+          id: cafeId,
+          name: INITIAL_CAFE.name,
+          tagline: INITIAL_CAFE.tagline,
+          location: INITIAL_CAFE.location,
+          logo_url: INITIAL_CAFE.logo_url,
+          accent_colour: INITIAL_CAFE.accent_colour,
+          gold_colour: INITIAL_CAFE.gold_colour,
+          currency: INITIAL_CAFE.currency,
+          timezone: INITIAL_CAFE.timezone,
+          google_review_link: INITIAL_CAFE.google_review_link,
+          instagram_url: INITIAL_CAFE.instagram_url,
+          stamp_target: INITIAL_CAFE.stamp_target,
+          comeback_days: INITIAL_CAFE.comeback_days,
+          table_count: INITIAL_CAFE.table_count,
+          wifi_ssid: INITIAL_CAFE.wifi_ssid,
+          wifi_password: INITIAL_CAFE.wifi_password,
+        },
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
       if (cafeErr) return { success: false, error: cafeErr.message };
 
       // 2. Upsert all 117 Globe menu items
@@ -331,6 +415,20 @@ export const db = {
         .select('*')
         .eq('id', cafeId)
         .maybeSingle();
+
+      // Auto-initialize Supabase tables on first connection if schema hasn't been created yet
+      if (error && isMissingTableError(error)) {
+        const init = await tryAutoInitializeSchema();
+        if (init.ok) {
+          const retry = await supabase
+            .from('cafes')
+            .select('*')
+            .eq('id', cafeId)
+            .maybeSingle();
+          data = retry.data;
+          error = retry.error;
+        }
+      }
 
       // Auto-seed Globe cafe + 117 menu items if Supabase schema exists but row isn't inserted yet
       if (!error && !data) {
@@ -586,7 +684,7 @@ export const db = {
       }
 
       // Create new customer
-      const { data: created, error } = await supabase
+      let { data: created, error } = await supabase
         .from('customers')
         .insert({
           cafe_id: cafeId,
@@ -600,6 +698,36 @@ export const db = {
         })
         .select()
         .single();
+
+      // Auto-initialize schema & seed cafe if tables aren't created yet
+      if (error && (isMissingTableError(error) || error.code === '23503')) {
+        const init = await tryAutoInitializeSchema();
+        if (init.ok) {
+          await this.seedSupabaseDatabase(cafeId);
+          const retry = await supabase
+            .from('customers')
+            .insert({
+              cafe_id: cafeId,
+              name: customerData.name,
+              whatsapp_number: cleanNumber,
+              marketing_consent: customerData.marketing_consent,
+              consent_at: customerData.marketing_consent ? new Date().toISOString() : null,
+              birthday_day: customerData.birthday_day || null,
+              birthday_month: customerData.birthday_month || null,
+              visit_count: 0,
+            })
+            .select()
+            .single();
+          created = retry.data;
+          error = retry.error;
+        } else if (isMissingTableError(error)) {
+          throw new Error(
+            init.autoSetupAvailable === false
+              ? 'Database tables are not created yet. Please run supabase/schema.sql in your Supabase SQL Editor.'
+              : `Database setup needed: ${init.error || error.message}`
+          );
+        }
+      }
 
       if (!error && created) {
         window.dispatchEvent(new Event('cafeloop_store_update'));
@@ -837,6 +965,16 @@ export const db = {
         .insert(orderData)
         .select()
         .single();
+
+      if (error && (isMissingTableError(error) || error.code === '23503')) {
+        const init = await tryAutoInitializeSchema();
+        if (init.ok) {
+          await this.seedSupabaseDatabase(params.cafe_id);
+          const retry = await supabase.from('orders').insert(orderData).select().single();
+          data = retry.data;
+          error = retry.error;
+        }
+      }
 
       // Defensive fallback if Supabase table hasn't added newer payment_* columns yet
       if (error && (error.message?.includes('column') || error.code === '42703' || error.code === 'PGRST204')) {

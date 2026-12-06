@@ -1527,8 +1527,34 @@ export const SuperAdminPage: React.FC = () => {
                   </div>
 
                   {dbHealth?.configured && dbHealth?.error && (
-                    <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-600/50 text-xs text-amber-200">
-                      Setup note: {dbHealth.error}
+                    <div className="p-3.5 rounded-xl bg-amber-950/60 border border-amber-600/50 text-xs text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <span>Setup note: {dbHealth.error}</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setIsSeedingDb(true);
+                          try {
+                            const res = await db.autoInitializeSupabaseSchema();
+                            await refreshCafe();
+                            await loadAllData();
+                            if (res.ok) {
+                              showToast('Supabase tables created & seeded automatically!');
+                            } else {
+                              showToast(
+                                res.autoSetupAvailable === false
+                                  ? 'Please run supabase/schema.sql once in your Supabase SQL Editor.'
+                                  : `Auto-setup note: ${res.error}`
+                              );
+                            }
+                          } finally {
+                            setIsSeedingDb(false);
+                          }
+                        }}
+                        disabled={isSeedingDb}
+                        className="px-3.5 py-2 rounded-xl bg-[#D4A13E] text-[#0F281E] font-extrabold text-xs shrink-0 cursor-pointer"
+                      >
+                        {isSeedingDb ? 'Initializing...' : 'Auto-Create Tables Now'}
+                      </button>
                     </div>
                   )}
 
