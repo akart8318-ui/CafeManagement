@@ -28,8 +28,8 @@ export const QrCodesPage: React.FC = () => {
   const [tableCount, setTableCount] = useState<number>(12);
   const [layoutMode, setLayoutMode] = useState<'tent' | 'stand' | 'sticker'>('stand');
   const [includeWifi, setIncludeWifi] = useState(false);
-  const [wifiSsid, setWifiSsid] = useState('ArtisanGuestWifi');
-  const [wifiPassword, setWifiPassword] = useState('freshcoffee2026');
+  const [wifiSsid, setWifiSsid] = useState('GlobeCafe_BKT');
+  const [wifiPassword, setWifiPassword] = useState('since1969');
   const [customTagline, setCustomTagline] = useState('Scan to browse menu & order from your table');
 
   // Generated QR data list

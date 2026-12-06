@@ -1,5 +1,19 @@
 import { supabase, isSupabaseConfigured } from './supabase';
-import { Cafe, MenuItem, Customer, Order, Stamp, Reward, OrderCartItem, OrderStatus, Offer } from '../types/database';
+import {
+  Cafe,
+  MenuItem,
+  Customer,
+  Order,
+  Stamp,
+  Reward,
+  OrderCartItem,
+  OrderStatus,
+  Offer,
+  PaymentStatus,
+  PaymentMethod,
+  WhatsAppAutomationConfig,
+  WhatsAppLog,
+} from '../types/database';
 import {
   DEMO_CAFE_ID,
   INITIAL_CAFE,
@@ -7,21 +21,46 @@ import {
   INITIAL_CUSTOMERS,
   INITIAL_STAMPS,
   INITIAL_REWARDS,
+  GLOBE_GOOGLE_REVIEW_URL,
+  GLOBE_INSTAGRAM_URL,
   generateInitialOrders,
 } from './mockData';
 
-const LOCAL_STORAGE_KEY = 'cafeloop_mock_db_v2';
+const LOCAL_STORAGE_KEY = 'cafeloop_mock_db_v3';
+
+export const DEFAULT_AUTOMATION_CONFIG: WhatsAppAutomationConfig = {
+  auto_order_confirmation: true,
+  auto_order_ready: true,
+  auto_stamp_reward: true,
+  auto_comeback: true,
+  auto_birthday: true,
+  auto_review_2h: true,
+  auto_scheduler_enabled: true,
+  whatsapp_provider: 'auto_edge_or_cloud',
+  business_whatsapp_number: '+919876500000',
+  webhook_endpoint: '',
+  auto_open_wa_fallback: false,
+};
 
 export interface OfferTemplates {
   comeback: string;
   birthday: string;
   review: string;
+  order_confirmation?: string;
+  order_ready?: string;
 }
 
 export const DEFAULT_OFFER_TEMPLATES: OfferTemplates = {
-  comeback: "Hey {name}, we've missed you at {cafe_name}! Your favorite {favourite_item} is waiting. Show this message for 20% off your next visit! Code: {code}. Valid for 7 days.",
-  birthday: "Happy Birthday {name}! 🎂 Celebrate your special day at {cafe_name} with a complimentary pastry or coffee on us! Show code: {code}. Valid this month.",
-  review: "Hi {name}, thanks for visiting {cafe_name} today! We'd love your feedback — could you leave us a quick Google review? {review_link}",
+  comeback:
+    "Hi {name}! ☕ We've missed you at {cafe_name}! Your favourite {favourite_item} is waiting for you in BKT. Show this message for 20% off your next order! Code: {code}. Valid for 7 days.",
+  birthday:
+    "Happy Birthday {name}! 🎂 Celebrate your special day at {cafe_name} with a complimentary pastry or coffee on us! Show code: {code}. Valid this month.",
+  review:
+    "Hi {name}, thanks for visiting {cafe_name} today! ⭐ Loved your food & coffee? Leave us a quick Google review: {review_link} & follow us on Instagram {instagram_url}",
+  order_confirmation:
+    "Hi {name}! ✅ Your order #{order_id} (Table {table}, {amount}) at {cafe_name} is confirmed and sent to our kitchen! Track your order & stamp card live.",
+  order_ready:
+    "Hi {name}! ☕ Your order #{order_id} at {cafe_name} is ready & completed! Stamps: {stamps}/{stamp_target}.{reward_text} ⭐ Leave a Google review: {review_link} | 📸 Instagram: {instagram_url}",
 };
 
 interface LocalStore {
@@ -32,6 +71,7 @@ interface LocalStore {
   stamps: Stamp[];
   rewards: Reward[];
   offers: Offer[];
+  whatsappLogs?: WhatsAppLog[];
 }
 
 function loadLocalStore(): LocalStore {
@@ -40,6 +80,7 @@ function loadLocalStore(): LocalStore {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (!parsed.offers) parsed.offers = [];
+      if (!parsed.whatsappLogs) parsed.whatsappLogs = [];
       return parsed;
     }
   } catch (e) {
@@ -54,6 +95,7 @@ function loadLocalStore(): LocalStore {
     stamps: INITIAL_STAMPS,
     rewards: INITIAL_REWARDS,
     offers: [],
+    whatsappLogs: [],
   };
 
   saveLocalStore(initialStore);
@@ -166,6 +208,8 @@ export const db = {
           name: itemData.name,
           category: itemData.category,
           price: itemData.price,
+          half_price: itemData.half_price ?? null,
+          dietary: itemData.dietary ?? 'veg',
           earns_stamp: itemData.earns_stamp,
           is_available: itemData.is_available,
         })
@@ -498,8 +542,11 @@ export const db = {
     table_number: string;
     items: OrderCartItem[];
     amount: number;
+    payment_status?: PaymentStatus;
+    payment_method?: PaymentMethod;
     notes?: string | null;
   }): Promise<Order> {
+    const nowIso = new Date().toISOString();
     const orderData = {
       cafe_id: params.cafe_id,
       customer_id: params.customer_id || null,
@@ -507,9 +554,14 @@ export const db = {
       items: params.items,
       amount: params.amount,
       status: 'new' as const,
+      payment_status: params.payment_status || ('pending' as PaymentStatus),
+      payment_method: params.payment_method || ('counter' as PaymentMethod),
+      paid_at: params.payment_status === 'paid' ? nowIso : null,
       notes: params.notes || null,
-      created_at: new Date().toISOString(),
+      created_at: nowIso,
     };
+
+    let createdOrder: Order;
 
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
@@ -517,18 +569,65 @@ export const db = {
         .insert(orderData)
         .select()
         .single();
-      if (!error && data) return data as Order;
+      if (!error && data) {
+        createdOrder = data as Order;
+        if (createdOrder.customer_id) {
+          this.triggerAutomatedWhatsAppOrderEvent(createdOrder.cafe_id, createdOrder.customer_id, 'order_confirmation', createdOrder).catch(() => {});
+        }
+        return createdOrder;
+      }
     }
 
     const store = loadLocalStore();
-    const newOrder: Order = {
+    createdOrder = {
       id: `ord_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       ...orderData,
     };
-    store.orders.unshift(newOrder);
+    store.orders.unshift(createdOrder);
     saveLocalStore(store);
     notifyOrderListeners();
-    return newOrder;
+
+    if (createdOrder.customer_id) {
+      this.triggerAutomatedWhatsAppOrderEvent(createdOrder.cafe_id, createdOrder.customer_id, 'order_confirmation', createdOrder).catch(() => {});
+    }
+
+    return createdOrder;
+  },
+
+  async markOrderPaid(
+    orderId: string,
+    paymentMethod: PaymentMethod = 'upi'
+  ): Promise<Order | null> {
+    const nowIso = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('orders')
+        .update({
+          payment_status: 'paid',
+          payment_method: paymentMethod,
+          paid_at: nowIso,
+        })
+        .eq('id', orderId)
+        .select()
+        .single();
+      if (!error && data) {
+        return data as Order;
+      }
+    }
+
+    const store = loadLocalStore();
+    const index = store.orders.findIndex(o => o.id === orderId);
+    if (index === -1) return null;
+
+    store.orders[index] = {
+      ...store.orders[index],
+      payment_status: 'paid',
+      payment_method: paymentMethod,
+      paid_at: nowIso,
+    };
+    saveLocalStore(store);
+    notifyOrderListeners();
+    return store.orders[index];
   },
 
   async getOrderById(orderId: string): Promise<Order | null> {
@@ -736,6 +835,15 @@ export const db = {
 
     saveLocalStore(store);
     notifyOrderListeners();
+
+    if (order.customer_id) {
+      const updatedStamps = await this.getCustomerStampsSinceLastReward(order.cafe_id, order.customer_id);
+      this.triggerAutomatedWhatsAppOrderEvent(order.cafe_id, order.customer_id, 'order_ready', order, {
+        stamps: String(updatedStamps.length),
+        stamp_target: String(store.cafe.stamp_target || 5),
+        reward_code: rewardCreatedCode || '',
+      }).catch(() => {});
+    }
 
     return {
       success: true,
@@ -1066,6 +1174,18 @@ export const db = {
       reward_code: offerCode,
     });
 
+    this.appendWhatsAppLog({
+      cafe_id: customer.cafe_id,
+      customer_id: customer.id,
+      customer_name: customer.name,
+      whatsapp_number: customer.whatsapp_number,
+      template_name: params.template_name || 'comeback',
+      message: messageBody,
+      provider: 'Local Automation Engine',
+      status: 'simulated',
+      message_id: `SM_SIMULATED_${Date.now()}`,
+    });
+
     return {
       success: true,
       messageId: `SM_SIMULATED_${Date.now()}`,
@@ -1340,6 +1460,336 @@ export const db = {
       console.error('Failed to save templates', e);
     }
     return updated;
+  },
+
+  // ================= FULL AUTOMATED WHATSAPP ENGINE =================
+  getAutomationConfig(cafeId: string = DEMO_CAFE_ID): WhatsAppAutomationConfig {
+    try {
+      const stored = localStorage.getItem(`cafeloop_wa_config_${cafeId}`);
+      if (stored) {
+        return { ...DEFAULT_AUTOMATION_CONFIG, ...JSON.parse(stored) };
+      }
+    } catch (e) {
+      console.warn('Failed to parse WA config', e);
+    }
+    return { ...DEFAULT_AUTOMATION_CONFIG };
+  },
+
+  saveAutomationConfig(
+    cafeId: string = DEMO_CAFE_ID,
+    updates: Partial<WhatsAppAutomationConfig>
+  ): WhatsAppAutomationConfig {
+    const current = this.getAutomationConfig(cafeId);
+    const updated = { ...current, ...updates };
+    try {
+      localStorage.setItem(`cafeloop_wa_config_${cafeId}`, JSON.stringify(updated));
+      window.dispatchEvent(new Event('cafeloop_store_update'));
+    } catch (e) {
+      console.error('Failed to save WA config', e);
+    }
+    return updated;
+  },
+
+  getWhatsAppLogs(cafeId: string = DEMO_CAFE_ID): WhatsAppLog[] {
+    const store = loadLocalStore();
+    return (store.whatsappLogs || [])
+      .filter(l => l.cafe_id === cafeId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  },
+
+  clearWhatsAppLogs(cafeId: string = DEMO_CAFE_ID): void {
+    const store = loadLocalStore();
+    store.whatsappLogs = (store.whatsappLogs || []).filter(l => l.cafe_id !== cafeId);
+    saveLocalStore(store);
+  },
+
+  appendWhatsAppLog(logEntry: Omit<WhatsAppLog, 'id' | 'created_at'>): WhatsAppLog {
+    const store = loadLocalStore();
+    if (!store.whatsappLogs) store.whatsappLogs = [];
+    const newLog: WhatsAppLog = {
+      ...logEntry,
+      id: `walog_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      created_at: new Date().toISOString(),
+    };
+    store.whatsappLogs.unshift(newLog);
+    if (store.whatsappLogs.length > 250) {
+      store.whatsappLogs = store.whatsappLogs.slice(0, 250);
+    }
+    saveLocalStore(store);
+    return newLog;
+  },
+
+  async triggerAutomatedWhatsAppOrderEvent(
+    cafeId: string,
+    customerId: string,
+    eventType: 'order_confirmation' | 'order_ready' | 'payment_receipt',
+    order: Order,
+    extra: { stamps?: string; stamp_target?: string; reward_code?: string } = {}
+  ): Promise<{ dispatched: boolean; log?: WhatsAppLog }> {
+    const config = this.getAutomationConfig(cafeId);
+    if (eventType === 'order_confirmation' && !config.auto_order_confirmation) {
+      return { dispatched: false };
+    }
+    if (eventType === 'order_ready' && !config.auto_order_ready) {
+      return { dispatched: false };
+    }
+
+    const store = loadLocalStore();
+    const customer = store.customers.find(c => c.id === customerId) || (await this.getCustomerById(customerId));
+    if (!customer) return { dispatched: false };
+
+    const cafe = store.cafe;
+    const templates = this.getOfferTemplates(cafeId);
+    const firstName = customer.name.split(' ')[0];
+    const orderShortId = order.id.slice(-4).toUpperCase();
+    const currency = cafe.currency || '₹';
+    const amountStr = `${currency}${Number(order.amount).toFixed(2)}`;
+    const reviewLink = cafe.google_review_link || GLOBE_GOOGLE_REVIEW_URL;
+    const instagramUrl = cafe.instagram_url || GLOBE_INSTAGRAM_URL;
+    const rewardText = extra.reward_code
+      ? ` 🎉 FREE COFFEE UNLOCKED! Code: ${extra.reward_code}.`
+      : '';
+
+    let message = '';
+    if (eventType === 'order_confirmation') {
+      const tpl = templates.order_confirmation || DEFAULT_OFFER_TEMPLATES.order_confirmation!;
+      message = tpl
+        .replace(/\{name\}/g, firstName)
+        .replace(/\{order_id\}/g, orderShortId)
+        .replace(/\{table\}/g, order.table_number)
+        .replace(/\{amount\}/g, amountStr)
+        .replace(/\{cafe_name\}/g, cafe.name);
+    } else if (eventType === 'payment_receipt') {
+      message = `Hi ${firstName}! ✅ Payment of ${amountStr} received at ${cafe.name} (Order #${orderShortId}). Thank you! ⭐ Review us on Google: ${reviewLink} | 📸 Instagram: ${instagramUrl}`;
+    } else {
+      const tpl = templates.order_ready || DEFAULT_OFFER_TEMPLATES.order_ready!;
+      message = tpl
+        .replace(/\{name\}/g, firstName)
+        .replace(/\{order_id\}/g, orderShortId)
+        .replace(/\{cafe_name\}/g, cafe.name)
+        .replace(/\{stamps\}/g, extra.stamps || '1')
+        .replace(/\{stamp_target\}/g, extra.stamp_target || String(cafe.stamp_target || 5))
+        .replace(/\{reward_text\}/g, rewardText)
+        .replace(/\{review_link\}/g, reviewLink)
+        .replace(/\{instagram_url\}/g, instagramUrl);
+    }
+
+    // Attempt live Supabase Edge Function if configured
+    let provider = 'Local Automation Engine';
+    let status: WhatsAppLog['status'] = 'simulated';
+    let messageId = `AUTO_${Date.now()}`;
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase.functions.invoke('send_whatsapp', {
+          body: {
+            customer_id: customer.id,
+            template_name: eventType,
+            bypass_consent_for_transactional: true,
+            variables: {
+              name: firstName,
+              cafe: cafe.name,
+              order_id: orderShortId,
+              table: order.table_number,
+              amount: amountStr,
+              review_link: reviewLink,
+              instagram_url: instagramUrl,
+              message,
+            },
+          },
+        });
+        if (!error && data?.success) {
+          provider = data.simulated ? 'Supabase Edge (Simulated)' : 'Supabase + Twilio Live';
+          status = data.simulated ? 'simulated' : 'sent';
+          messageId = data.messageId || messageId;
+        }
+      } catch (e) {
+        console.warn('Edge auto-dispatch fallback:', e);
+      }
+    }
+
+    // Optional external custom webhook configured in Super Admin
+    if (config.webhook_endpoint && config.webhook_endpoint.startsWith('http')) {
+      try {
+        await fetch(config.webhook_endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: eventType,
+            to: customer.whatsapp_number,
+            customer_name: customer.name,
+            message,
+            order_id: order.id,
+            cafe_id: cafeId,
+          }),
+        });
+        provider = 'Custom Webhook API';
+        status = 'sent';
+      } catch (err) {
+        console.warn('Custom webhook failed:', err);
+      }
+    }
+
+    const log = this.appendWhatsAppLog({
+      cafe_id: cafeId,
+      customer_id: customer.id,
+      customer_name: customer.name,
+      whatsapp_number: customer.whatsapp_number,
+      template_name: eventType,
+      message,
+      provider,
+      status,
+      message_id: messageId,
+    });
+
+    return { dispatched: true, log };
+  },
+
+  async runAutoSchedulerIfDue(cafeId: string = DEMO_CAFE_ID): Promise<void> {
+    const config = this.getAutomationConfig(cafeId);
+    if (!config.auto_scheduler_enabled) return;
+
+    const lastRunKey = `cafeloop_last_autosweep_${cafeId}`;
+    const lastRun = Number(localStorage.getItem(lastRunKey) || '0');
+    const twelveHoursMs = 12 * 3600 * 1000;
+    if (Date.now() - lastRun < twelveHoursMs) return;
+
+    localStorage.setItem(lastRunKey, String(Date.now()));
+    const res = await this.runDailyAutomations(cafeId);
+    if (res.total_dispatched > 0) {
+      res.details.forEach(d => {
+        this.appendWhatsAppLog({
+          cafe_id: cafeId,
+          customer_id: 'scheduler',
+          customer_name: d.customer,
+          whatsapp_number: 'Scheduled Auto-Job',
+          template_name: `auto_${d.job}`,
+          message: `Automated daily ${d.job} dispatched${d.code ? ` (Code: ${d.code})` : ''}.`,
+          provider: isSupabaseConfigured ? 'Supabase Edge Scheduler' : 'Auto-Scheduler Engine',
+          status: 'simulated',
+        });
+      });
+    }
+  },
+
+  // ================= SUPER ADMIN OPERATIONS =================
+  async updateCustomerDetails(
+    customerId: string,
+    updates: Partial<Customer>
+  ): Promise<Customer | null> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('customers')
+        .update(updates)
+        .eq('id', customerId)
+        .select()
+        .single();
+      if (!error && data) return data as Customer;
+    }
+
+    const store = loadLocalStore();
+    const index = store.customers.findIndex(c => c.id === customerId);
+    if (index === -1) return null;
+    store.customers[index] = { ...store.customers[index], ...updates };
+    saveLocalStore(store);
+    return store.customers[index];
+  },
+
+  async awardManualStamp(cafeId: string, customerId: string): Promise<{ stampsCount: number; rewardCreated?: string }> {
+    const stamp: Stamp = {
+      id: `st_man_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      cafe_id: cafeId,
+      customer_id: customerId,
+      order_id: null,
+      created_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('stamps').insert({
+        cafe_id: cafeId,
+        customer_id: customerId,
+      });
+    }
+
+    const store = loadLocalStore();
+    store.stamps.push(stamp);
+    saveLocalStore(store);
+
+    const activeStamps = await this.getCustomerStampsSinceLastReward(cafeId, customerId);
+    const target = store.cafe.stamp_target || 5;
+    let rewardCode: string | undefined;
+
+    if (activeStamps.length >= target) {
+      const rew = await this.createManualReward(cafeId, customerId);
+      rewardCode = rew.code;
+    }
+
+    return { stampsCount: activeStamps.length, rewardCreated: rewardCode };
+  },
+
+  async revokeLatestStamp(cafeId: string, customerId: string): Promise<number> {
+    const store = loadLocalStore();
+    const customerStamps = store.stamps
+      .filter(s => s.cafe_id === cafeId && s.customer_id === customerId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    if (customerStamps.length > 0) {
+      const latest = customerStamps[0];
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('stamps').delete().eq('id', latest.id);
+      }
+      store.stamps = store.stamps.filter(s => s.id !== latest.id);
+      saveLocalStore(store);
+    }
+
+    const remaining = await this.getCustomerStampsSinceLastReward(cafeId, customerId);
+    return remaining.length;
+  },
+
+  async createManualReward(cafeId: string, customerId: string, customCode?: string): Promise<Reward> {
+    const code = (customCode?.trim() || `GLOBE-${Math.random().toString(36).substring(2, 6)}`).toUpperCase();
+    const reward: Reward = {
+      id: `rw_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      cafe_id: cafeId,
+      customer_id: customerId,
+      code,
+      type: 'free_coffee',
+      status: 'active',
+      expires_at: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
+      redeemed_at: null,
+      created_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('rewards').insert({
+        cafe_id: cafeId,
+        customer_id: customerId,
+        code: reward.code,
+        type: reward.type,
+        status: reward.status,
+        expires_at: reward.expires_at,
+      });
+    }
+
+    const store = loadLocalStore();
+    store.rewards.push(reward);
+    saveLocalStore(store);
+    return reward;
+  },
+
+  getSuperAdminPasscode(): string {
+    return localStorage.getItem('globe_super_admin_pin') || '1969';
+  },
+
+  setSuperAdminPasscode(newPin: string): void {
+    if (newPin.trim().length >= 4) {
+      localStorage.setItem('globe_super_admin_pin', newPin.trim());
+    }
+  },
+
+  exportFullStoreJson(): string {
+    const store = loadLocalStore();
+    return JSON.stringify(store, null, 2);
   },
 
   // Reset demo store

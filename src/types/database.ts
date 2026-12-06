@@ -1,13 +1,22 @@
+export type DietaryType = 'veg' | 'non_veg';
+
 export interface Cafe {
   id: string;
   name: string;
+  tagline?: string | null;       // e.g. 'BAKERS & CAFE · BKT · SINCE 1969'
+  location?: string | null;      // e.g. 'BKT, Lucknow'
   logo_url?: string | null;
-  accent_colour: string; // e.g. '#E06D53'
-  currency: string;      // e.g. '₹'
-  timezone: string;      // e.g. 'Asia/Kolkata'
+  accent_colour: string;         // e.g. '#173A2C' (Globe Forest Green)
+  gold_colour?: string | null;   // e.g. '#D4A13E' (Globe Heritage Gold)
+  currency: string;              // e.g. '₹'
+  timezone: string;              // e.g. 'Asia/Kolkata'
   google_review_link?: string | null;
-  stamp_target: number;  // default 5
-  comeback_days: number; // default 21
+  instagram_url?: string | null;
+  stamp_target: number;          // default 5
+  comeback_days: number;         // default 21
+  table_count?: number;          // default 12
+  wifi_ssid?: string | null;
+  wifi_password?: string | null;
   created_at?: string;
 }
 
@@ -31,7 +40,9 @@ export interface MenuItem {
   cafe_id: string;
   name: string;
   category: string;
-  price: number;
+  price: number;                 // Full / Standard price in ₹
+  half_price?: number | null;    // Optional Half (H) portion price in ₹
+  dietary?: DietaryType;         // 'veg' | 'non_veg'
   earns_stamp: boolean;
   is_available: boolean;
   created_at?: string;
@@ -39,14 +50,19 @@ export interface MenuItem {
 
 export interface OrderCartItem {
   id: string;
+  menu_item_id?: string;
   name: string;
   price: number;
   quantity: number;
   earns_stamp: boolean;
+  variant?: 'half' | 'full' | null;
+  dietary?: DietaryType;
   notes?: string;
 }
 
 export type OrderStatus = 'new' | 'preparing' | 'completed' | 'cancelled';
+export type PaymentStatus = 'pending' | 'paid';
+export type PaymentMethod = 'upi' | 'card' | 'cash' | 'counter';
 
 export interface Order {
   id: string;
@@ -56,6 +72,9 @@ export interface Order {
   items: OrderCartItem[];
   amount: number;
   status: OrderStatus;
+  payment_status?: PaymentStatus;
+  payment_method?: PaymentMethod;
+  paid_at?: string | null;
   notes?: string | null;
   created_at: string;
 }
@@ -99,4 +118,32 @@ export interface Offer {
   message: string;
   sent_at: string;
   returned_at?: string | null;
+}
+
+export interface WhatsAppAutomationConfig {
+  auto_order_confirmation: boolean;
+  auto_order_ready: boolean;
+  auto_stamp_reward: boolean;
+  auto_comeback: boolean;
+  auto_birthday: boolean;
+  auto_review_2h: boolean;
+  auto_scheduler_enabled: boolean;
+  whatsapp_provider: 'auto_edge_or_cloud' | 'twilio' | 'wa_web_fallback';
+  business_whatsapp_number?: string;
+  webhook_endpoint?: string;
+  auto_open_wa_fallback?: boolean;
+}
+
+export interface WhatsAppLog {
+  id: string;
+  cafe_id: string;
+  customer_id: string;
+  customer_name: string;
+  whatsapp_number: string;
+  template_name: string;
+  message: string;
+  provider: string;
+  status: 'sent' | 'simulated' | 'queued' | 'skipped' | 'failed';
+  message_id?: string;
+  created_at: string;
 }

@@ -1,6 +1,6 @@
 /**
- * Dynamic theming system for CafeLoop
- * Allows the cafe owner to customize the single accent color
+ * Dynamic theming system for Globe Bakers & Cafe / CafeLoop
+ * Allows Super Admin / Owner to customize the primary brand color while keeping gold & cream harmonies
  */
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -16,25 +16,22 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
   };
 }
 
-export function applyAccentColour(accentHex: string) {
+export function applyAccentColour(accentHex: string, goldHex: string = '#D4A13E') {
   if (!accentHex || !accentHex.startsWith('#')) return;
 
   try {
     const { r, g, b } = hexToRgb(accentHex);
-    
-    // Hover: darken slightly
-    const hoverR = Math.max(0, Math.floor(r * 0.88));
-    const hoverG = Math.max(0, Math.floor(g * 0.88));
-    const hoverB = Math.max(0, Math.floor(b * 0.88));
 
-    // Dark: high contrast text
-    const darkR = Math.max(0, Math.floor(r * 0.7));
-    const darkG = Math.max(0, Math.floor(g * 0.7));
-    const darkB = Math.max(0, Math.floor(b * 0.7));
+    const hoverR = Math.max(0, Math.floor(r * 0.82));
+    const hoverG = Math.max(0, Math.floor(g * 0.82));
+    const hoverB = Math.max(0, Math.floor(b * 0.82));
 
-    // Light: 8% opacity tint on white
+    const darkR = Math.max(0, Math.floor(r * 0.65));
+    const darkG = Math.max(0, Math.floor(g * 0.65));
+    const darkB = Math.max(0, Math.floor(b * 0.65));
+
     const light = `rgba(${r}, ${g}, ${b}, 0.08)`;
-    const subtle = `rgba(${r}, ${g}, ${b}, 0.16)`;
+    const subtle = `rgba(${r}, ${g}, ${b}, 0.18)`;
 
     const root = document.documentElement;
     root.style.setProperty('--accent-color', accentHex);
@@ -43,6 +40,9 @@ export function applyAccentColour(accentHex: string) {
     root.style.setProperty('--accent-light', light);
     root.style.setProperty('--accent-subtle', subtle);
     root.style.setProperty('--accent-rgb', `${r}, ${g}, ${b}`);
+    if (goldHex && goldHex.startsWith('#')) {
+      root.style.setProperty('--brand-gold', goldHex);
+    }
   } catch (err) {
     console.error('Failed to parse accent colour:', err);
   }

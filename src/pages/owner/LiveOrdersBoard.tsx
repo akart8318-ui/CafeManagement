@@ -146,11 +146,22 @@ export const LiveOrdersBoard: React.FC = () => {
     }
   };
 
+  const handleMarkOrderPaid = async (order: Order) => {
+    const updated = await db.markOrderPaid(order.id, 'counter');
+    if (updated) {
+      playChime();
+      setToastMessage({
+        title: '✓ Payment Confirmed',
+        description: `Order #${order.id.slice(-4)} marked Paid. Customer screen now displays Google Review & Instagram prompt.`,
+        type: 'info',
+      });
+    }
+  };
+
   // Sample Order Creation Helper to test live transitions
   const handleCreateSampleOrder = async () => {
     if (!cafe) return;
 
-    // Pick a test customer (e.g. Ananya Patel or Aarav Sharma)
     const testCust = Object.values(customers)[0] || {
       id: 'c0000000-0000-0000-0000-000000000002',
       name: 'Ananya Patel',
@@ -162,11 +173,13 @@ export const LiveOrdersBoard: React.FC = () => {
       customer_id: testCust.id,
       table_number: (Math.floor(Math.random() * 8) + 1).toString(),
       items: [
-        { id: 'm0000000-0000-0000-0000-000000000005', name: 'Cappuccino', price: 75, quantity: 1, earns_stamp: true },
-        { id: 'm0000000-0000-0000-0000-000000000049', name: 'Peri Peri Fries', price: 109, quantity: 1, earns_stamp: false },
+        { id: 'm0000000-0000-0000-0000-000000000022', name: 'Cold Coffee', price: 70, quantity: 1, earns_stamp: true, dietary: 'veg' },
+        { id: 'm0000000-0000-0000-0000-000000000005', name: 'Bun Makkhan', price: 30, quantity: 1, earns_stamp: false, dietary: 'veg' },
       ],
-      amount: 184,
-      notes: 'Extra hot please, table 3',
+      amount: 100,
+      payment_status: 'pending',
+      payment_method: 'counter',
+      notes: 'Less sugar please, table 3',
     });
 
     playChime();
@@ -339,6 +352,19 @@ export const LiveOrdersBoard: React.FC = () => {
                         <span className="text-xs text-stone-400 font-mono">
                           #{order.id.slice(-4)}
                         </span>
+                        {order.payment_status === 'paid' ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
+                            PAID ✓
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => handleMarkOrderPaid(order)}
+                            className="px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-bold cursor-pointer"
+                            title="Confirm payment received"
+                          >
+                            Mark Paid ₹
+                          </button>
+                        )}
                       </div>
                       <span className="text-xs text-stone-400 flex items-center gap-1 font-medium">
                         <Clock className="w-3.5 h-3.5" />

@@ -76,7 +76,7 @@ export const AutomationsModal: React.FC<AutomationsModalProps> = ({
     }
   };
 
-  const cafeTimezone = cafe?.timezone || 'Europe/London';
+  const cafeTimezone = cafe?.timezone || 'Asia/Kolkata';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-150">

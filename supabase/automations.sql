@@ -31,8 +31,8 @@ begin
   -- Loop through each cafe (or specific cafe)
   for v_cafe in select * from cafes where (p_cafe_id is null or id = p_cafe_id)
   loop
-    -- Determine current time in cafe's timezone (default Europe/London)
-    v_cafe_now := timezone(coalesce(v_cafe.timezone, 'Europe/London'), v_now);
+    -- Determine current time in cafe's timezone (default Asia/Kolkata)
+    v_cafe_now := timezone(coalesce(v_cafe.timezone, 'Asia/Kolkata'), v_now);
     v_cafe_day := extract(day from v_cafe_now)::integer;
     v_cafe_month := extract(month from v_cafe_now)::integer;
 
@@ -138,7 +138,7 @@ begin
         'Hi %s! ☕ Thanks for visiting %s again today! As a valued regular, would you mind leaving us a quick Google review? It helps our small independent cafe enormously: %s Thank you so much! ⭐',
         split_part(v_cust.name, ' ', 1),
         v_cafe.name,
-        coalesce(v_cafe.google_review_link, 'https://search.google.com/local/writereview')
+        coalesce(v_cafe.google_review_link, 'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo')
       );
 
       -- Log in reviews table

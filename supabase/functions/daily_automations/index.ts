@@ -81,7 +81,7 @@ serve(async (req: Request) => {
 
     for (const cafe of cafes) {
       // Time in cafe's timezone
-      const cafeTz = cafe.timezone || 'Europe/London';
+      const cafeTz = cafe.timezone || 'Asia/Kolkata';
       const tzDateStr = now.toLocaleDateString('en-US', { timeZone: cafeTz });
       const tzDate = new Date(tzDateStr);
       const currentDay = tzDate.getDate();
@@ -223,8 +223,9 @@ serve(async (req: Request) => {
 
           if (!existingReviews || existingReviews.length === 0) {
             const firstName = cust.name.split(' ')[0];
-            const reviewLink = cafe.google_review_link || 'https://search.google.com/local/writereview';
-            const msg = `Hi ${firstName}! ☕ Thanks for visiting ${cafe.name} again today! As a valued regular, would you mind leaving us a quick Google review? It helps our small independent cafe enormously: ${reviewLink} Thank you so much! ⭐`;
+            const reviewLink = cafe.google_review_link || 'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo';
+            const instaLink = cafe.instagram_url || 'https://www.instagram.com/globe__cafe_bkt/';
+            const msg = `Hi ${firstName}! ☕ Thanks for visiting ${cafe.name} again today! As a valued regular, would you mind leaving us a quick Google review? ${reviewLink} • Follow us on Instagram: ${instaLink} ⭐`;
 
             await sendTwilioWhatsApp(cust.whatsapp_number, msg);
 

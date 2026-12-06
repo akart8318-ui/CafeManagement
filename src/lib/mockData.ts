@@ -2,794 +2,217 @@ import { Cafe, MenuItem, Customer, Order, Stamp, Reward } from '../types/databas
 
 export const DEMO_CAFE_ID = 'a0000000-0000-0000-0000-000000000001';
 
+export const GLOBE_GOOGLE_REVIEW_URL =
+  'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo';
+export const GLOBE_INSTAGRAM_URL = 'https://www.instagram.com/globe__cafe_bkt/';
+
 export const INITIAL_CAFE: Cafe = {
   id: DEMO_CAFE_ID,
-  name: 'CafeLoop • Artisan Coffee & Bites',
-  logo_url: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=200&auto=format&fit=crop&q=80',
-  accent_colour: '#E06D53', // Warm Cinnamon Terracotta
+  name: 'Globe Bakers & Cafe, BKT',
+  tagline: 'BAKERS & CAFE · BKT · SINCE 1969',
+  location: 'BKT, Lucknow',
+  logo_url: '/globe-logo.png',
+  accent_colour: '#173A2C', // Globe Forest Green
+  gold_colour: '#D4A13E',   // Globe Heritage Gold
   currency: '₹',
   timezone: 'Asia/Kolkata',
-  google_review_link: 'https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4',
+  google_review_link: GLOBE_GOOGLE_REVIEW_URL,
+  instagram_url: GLOBE_INSTAGRAM_URL,
   stamp_target: 5,
   comeback_days: 21,
+  table_count: 12,
+  wifi_ssid: 'GlobeCafe_BKT',
+  wifi_password: 'since1969',
   created_at: new Date(Date.now() - 90 * 86400000).toISOString(),
 };
 
+const item = (
+  idx: number,
+  name: string,
+  category: string,
+  price: number,
+  options: { half_price?: number; dietary?: 'veg' | 'non_veg'; earns_stamp?: boolean } = {}
+): MenuItem => ({
+  id: `m0000000-0000-0000-0000-${String(idx).padStart(12, '0')}`,
+  cafe_id: DEMO_CAFE_ID,
+  name,
+  category,
+  price,
+  half_price: options.half_price ?? null,
+  dietary: options.dietary ?? 'veg',
+  earns_stamp: options.earns_stamp ?? false,
+  is_available: true,
+});
+
 export const INITIAL_MENU_ITEMS: MenuItem[] = [
-  // 1. Being Hot With Coffee (Hot Coffees & Hot Chocolate) - earns stamp
-  {
-    id: 'm0000000-0000-0000-0000-000000000001',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Piccolo',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 50,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000002',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Espresso',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 75,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000003',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Americano',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 75,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000004',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Long Black',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 75,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000005',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cappuccino',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 75,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000006',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Latte',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 86,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000007',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Hot Chocolate',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 89,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000008',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cortado',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 96,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000009',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Hazelnut Cappuccino',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 96,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000010',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Irish Cappuccino',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 96,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000011',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Caramel Latte',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 100,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000012',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Vanilla Latte',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 100,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000013',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Irish Latte',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 100,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000014',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mocha',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 100,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000015',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Hazelnut Mocha',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 100,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000016',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cookie Crumble Mocha',
-    category: 'Being Hot With Coffee (Hot Coffees & Hot Chocolate)',
-    price: 125,
-    earns_stamp: true,
-    is_available: true,
-  },
+  // ================= PAGE 1: VEGETARIAN =================
+  // SNACKS (Veg)
+  item(1, 'Tea', 'Snacks', 18),
+  item(2, 'Kulhad Tea', 'Snacks', 20),
+  item(3, 'Coffee', 'Snacks', 35, { earns_stamp: true }),
+  item(4, 'Butter Coffee', 'Snacks', 50, { earns_stamp: true }),
+  item(5, 'Bun Makkhan', 'Snacks', 30),
+  item(6, 'Grill Bun Makkhan', 'Snacks', 35),
+  item(7, 'Veg Patties', 'Snacks', 20),
+  item(8, 'Paneer Patties', 'Snacks', 30),
+  item(9, 'Paneer Pakoda (8 pcs)', 'Snacks', 80),
+  item(10, 'Veg Cheese Corn Cutlet', 'Snacks', 30),
+  item(11, 'Bun Malai', 'Snacks', 50),
+  item(12, 'Rawa Naan Khatai', 'Snacks', 25),
+  item(13, 'Besan Naan Khatai', 'Snacks', 25),
+  item(14, 'Cream Roll', 'Snacks', 25),
+  item(15, 'Tea Cake', 'Snacks', 25),
+  item(16, 'Dry Fruit Slice Cake', 'Snacks', 25),
+  item(17, 'Dates Wall Slice Cake', 'Snacks', 25),
+  item(18, 'Plum Slice Cake', 'Snacks', 25),
+  item(19, 'Grilled Paneer Sandwich', 'Snacks', 55),
 
-  // 2. Blend Cold Coffee, Frappes & Cold Rocks - earns stamp
-  {
-    id: 'm0000000-0000-0000-0000-000000000017',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cold Coffee',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 110,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000018',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Hazelnut Chocochips',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 120,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000019',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Caramel Butterscotch',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 120,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000020',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Hazelnut Mocha On Cold Rocks',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 145,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000021',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Frappe',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 159,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000022',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Chocolate Frappe',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 189,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000023',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Irish Frappe',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 189,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000024',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Caramel Hazelnut Frappe',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 189,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000025',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mocha Dessert',
-    category: 'Blend Cold Coffee, Frappes & Cold Rocks',
-    price: 220,
-    earns_stamp: true,
-    is_available: true,
-  },
+  // SOUPS (Veg)
+  item(20, "Veg Hot'n Soup", 'Soups', 50),
+  item(21, 'Tomato Soup', 'Soups', 50),
 
-  // 3. Exotic Juice Blend Coffee - earns stamp
-  {
-    id: 'm0000000-0000-0000-0000-000000000026',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cranberry',
-    category: 'Exotic Juice Blend Coffee',
-    price: 130,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000027',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Blueberry',
-    category: 'Exotic Juice Blend Coffee',
-    price: 130,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000028',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Guava',
-    category: 'Exotic Juice Blend Coffee',
-    price: 140,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000029',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Kiwi',
-    category: 'Exotic Juice Blend Coffee',
-    price: 140,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000030',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mango',
-    category: 'Exotic Juice Blend Coffee',
-    price: 140,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000031',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Pineapple',
-    category: 'Exotic Juice Blend Coffee',
-    price: 140,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000032',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Litchi',
-    category: 'Exotic Juice Blend Coffee',
-    price: 140,
-    earns_stamp: true,
-    is_available: true,
-  },
+  // COFFEE (Veg)
+  item(22, 'Cold Coffee', 'Coffee', 70, { earns_stamp: true }),
+  item(23, 'Cold Coffee With Ice Cream', 'Coffee', 85, { earns_stamp: true }),
+  item(24, 'Chocolate Coffee Crush', 'Coffee', 95, { earns_stamp: true }),
+  item(25, 'Ice Black Coffee', 'Coffee', 50, { earns_stamp: true }),
+  item(26, 'Ice Tea', 'Coffee', 50, { earns_stamp: false }),
 
-  // 4. Espresso Martinis (Non-Alcoholic) - earns stamp
-  {
-    id: 'm0000000-0000-0000-0000-000000000033',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cinnamon Espresso Martini',
-    category: 'Espresso Martinis (Non-Alcoholic)',
-    price: 129,
-    earns_stamp: true,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000034',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Gingerbread Espresso Martini',
-    category: 'Espresso Martinis (Non-Alcoholic)',
-    price: 129,
-    earns_stamp: true,
-    is_available: true,
-  },
+  // DESI DRINKS (Veg)
+  item(27, 'Kaju Milk', 'Desi Drinks', 40),
+  item(28, 'Lassi', 'Desi Drinks', 50),
+  item(29, 'Mango Shake (seasonal)', 'Desi Drinks', 50),
 
-  // 5. Shakes
-  {
-    id: 'm0000000-0000-0000-0000-000000000035',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cold Chocolate',
-    category: 'Shakes',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000036',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Sinful Strawberry',
-    category: 'Shakes',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000037',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cookies And Crumble',
-    category: 'Shakes',
-    price: 145,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000038',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Blueberry Shake',
-    category: 'Shakes',
-    price: 145,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000039',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Kit-Kat Chocolate',
-    category: 'Shakes',
-    price: 145,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000040',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Brownie Shake',
-    category: 'Shakes',
-    price: 155,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000041',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Exotic Mango',
-    category: 'Shakes',
-    price: 149,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000042',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Red Velvet Chocolate',
-    category: 'Shakes',
-    price: 159,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // SHAKES (Veg)
+  item(30, 'Strawberry Shake', 'Shakes', 60),
+  item(31, 'Kitkat Shake', 'Shakes', 75),
+  item(32, 'Chocolate Shake', 'Shakes', 60),
+  item(33, 'Vanilla Shake', 'Shakes', 60),
+  item(34, 'Banana Shake', 'Shakes', 60),
+  item(35, 'Guava Shake', 'Shakes', 60),
+  item(36, 'Kiwi Shake', 'Shakes', 60),
+  item(37, 'Lychee Shake', 'Shakes', 60),
+  item(38, 'Khajoor Shake', 'Shakes', 80),
 
-  // 6. Mocktails
-  {
-    id: 'm0000000-0000-0000-0000-000000000043',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mint Mojito',
-    category: 'Mocktails',
-    price: 99,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000044',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Virgin Mojito',
-    category: 'Mocktails',
-    price: 109,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000045',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Watermelon Mojito',
-    category: 'Mocktails',
-    price: 109,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000046',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mango Mojito',
-    category: 'Mocktails',
-    price: 109,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000047',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Blueberry Mojito',
-    category: 'Mocktails',
-    price: 119,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000048',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Strawberry Mojito',
-    category: 'Mocktails',
-    price: 119,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // MOJITO (Veg)
+  item(39, 'Mint Mojito', 'Mojito', 50),
+  item(40, 'Green Apple Mojito', 'Mojito', 50),
+  item(41, 'Green Mint Mojito', 'Mojito', 50),
+  item(42, 'Grenadine Mojito', 'Mojito', 50),
+  item(43, 'Blue Curacao Mojito', 'Mojito', 50),
+  item(44, 'Kiwi Mojito', 'Mojito', 50),
+  item(45, 'Lychee Mojito', 'Mojito', 50),
+  item(46, 'Watermelon Mojito', 'Mojito', 50),
+  item(47, 'Raspberry Mojito', 'Mojito', 60),
+  item(48, 'Blackcurrant Mojito', 'Mojito', 50),
 
-  // 7. Quick Bites
-  {
-    id: 'm0000000-0000-0000-0000-000000000049',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Peri Peri Fries',
-    category: 'Quick Bites',
-    price: 109,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000050',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cheesy Garlic Bread',
-    category: 'Quick Bites',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000051',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Exotic Veg Nuggets',
-    category: 'Quick Bites',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // MOCKTAILS (Veg)
+  item(49, 'Soda Shikanji', 'Mocktails', 35),
+  item(50, 'Fresh Lime Soda Sweet', 'Mocktails', 35),
+  item(51, 'Fresh Lime Soda Salt', 'Mocktails', 35),
+  item(52, 'Fresh Lime Soda Mix', 'Mocktails', 35),
+  item(53, 'Fresh Lime Mix', 'Mocktails', 35),
+  item(54, 'Grenadine', 'Mocktails', 50),
+  item(55, 'Green Mint', 'Mocktails', 50),
 
-  // 8. Maggi
-  {
-    id: 'm0000000-0000-0000-0000-000000000052',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Vegetable Maggi',
-    category: 'Maggi',
-    price: 75,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000053',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Butter Masala Maggi',
-    category: 'Maggi',
-    price: 109,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000054',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Peri-Peri Maggi',
-    category: 'Maggi',
-    price: 109,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // QUICK BITES (Veg)
+  item(56, 'French Fries', 'Quick Bites', 50),
+  item(57, 'Chilly Potato', 'Quick Bites', 75),
+  item(58, 'Veg Cheese Pizza', 'Quick Bites', 85),
+  item(59, 'Honey Chilly Potato', 'Quick Bites', 90),
+  item(60, 'Crispy Corn', 'Quick Bites', 80),
 
-  // 9. Sandwiches
-  {
-    id: 'm0000000-0000-0000-0000-000000000055',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cheese Salad',
-    category: 'Sandwiches',
-    price: 99,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000056',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Veg Coleslaw',
-    category: 'Sandwiches',
-    price: 99,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000057',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mushroom Corn',
-    category: 'Sandwiches',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000058',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Spinach Cheese And Corn',
-    category: 'Sandwiches',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000059',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Onion Herbs',
-    category: 'Sandwiches',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // BURGERS & ROLLS (Veg)
+  item(61, 'Paneer Frankie', 'Burgers & Rolls', 70),
+  item(62, 'Veg Burger', 'Burgers & Rolls', 60),
+  item(63, 'Paneer Burger', 'Burgers & Rolls', 65),
+  item(64, 'Veg Sandwich', 'Burgers & Rolls', 35),
+  item(65, 'Paneer Cheese Roll', 'Burgers & Rolls', 65),
+  item(66, 'Paneer Zingy Parcel', 'Burgers & Rolls', 50),
 
-  // 10. Burgers
-  {
-    id: 'm0000000-0000-0000-0000-000000000060',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Aloo Tikki Burger',
-    category: 'Burgers',
-    price: 85,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000061',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Cheese Veg Burger',
-    category: 'Burgers',
-    price: 99,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000062',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Paneer Burger',
-    category: 'Burgers',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000063',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Loaded Burger',
-    category: 'Burgers',
-    price: 160,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // NOODLES (Veg - Half / Full)
+  item(67, 'Veg Noodle', 'Noodles', 100, { half_price: 50 }),
+  item(68, 'Paneer Noodle', 'Noodles', 120, { half_price: 80 }),
+  item(69, 'Hakka Noodle', 'Noodles', 120, { half_price: 70 }),
+  item(70, 'Veg Chilly Noodle', 'Noodles', 110, { half_price: 70 }),
+  item(71, 'Schezwan Noodle', 'Noodles', 110, { half_price: 70 }),
 
-  // 11. Wraps, Subs & Hot Dogs
-  {
-    id: 'm0000000-0000-0000-0000-000000000064',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Exotic Veg Wrap',
-    category: 'Wraps, Subs & Hot Dogs',
-    price: 125,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000065',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mushroom Wrap',
-    category: 'Wraps, Subs & Hot Dogs',
-    price: 139,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000066',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Classic Paneer Wrap',
-    category: 'Wraps, Subs & Hot Dogs',
-    price: 149,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000067',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Falafel Wrap',
-    category: 'Wraps, Subs & Hot Dogs',
-    price: 149,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000068',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Paneer Tikka Sub',
-    category: 'Wraps, Subs & Hot Dogs',
-    price: 159,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000069',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mushroom Sub',
-    category: 'Wraps, Subs & Hot Dogs',
-    price: 159,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000070',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Hot Dog',
-    category: 'Wraps, Subs & Hot Dogs',
-    price: 159,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // FRIED RICE (Veg - Half / Full)
+  item(72, 'Veg Fried Rice', 'Fried Rice', 120, { half_price: 60 }),
+  item(73, 'Paneer Fried Rice', 'Fried Rice', 120, { half_price: 80 }),
+  item(74, 'Chilly Garlic Fried Rice', 'Fried Rice', 110, { half_price: 70 }),
+  item(75, 'Schezwan Fried Rice', 'Fried Rice', 110, { half_price: 70 }),
 
-  // 12. Pastries
-  {
-    id: 'm0000000-0000-0000-0000-000000000071',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Pineapple Pastry',
-    category: 'Pastries',
-    price: 79,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000072',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Black Forest Pastry',
-    category: 'Pastries',
-    price: 89,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000073',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Mixed Fruit Pastry',
-    category: 'Pastries',
-    price: 89,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000074',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Rasmalai Pastry',
-    category: 'Pastries',
-    price: 90,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000075',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Choco Chip Pastry',
-    category: 'Pastries',
-    price: 90,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000076',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Dark Truffle Pastry',
-    category: 'Pastries',
-    price: 90,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000077',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'White Forest Pastry',
-    category: 'Pastries',
-    price: 90,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000078',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Butterscotch Pastry',
-    category: 'Pastries',
-    price: 90,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000079',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Red Velvet Pastry',
-    category: 'Pastries',
-    price: 90,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000080',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Nutella Pastry',
-    category: 'Pastries',
-    price: 90,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // MOMO (Veg - Half / Full)
+  item(76, 'Veg Momo', 'Momo', 100, { half_price: 50 }),
+  item(77, 'Paneer Momo', 'Momo', 120, { half_price: 60 }),
 
-  // 13. Doughnuts
-  {
-    id: 'm0000000-0000-0000-0000-000000000081',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Chocolate Doughnut',
-    category: 'Doughnuts',
-    price: 120,
-    earns_stamp: false,
-    is_available: true,
-  },
-  {
-    id: 'm0000000-0000-0000-0000-000000000082',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Milk Doughnut',
-    category: 'Doughnuts',
-    price: 120,
-    earns_stamp: false,
-    is_available: true,
-  },
+  // MAGGIE (Veg)
+  item(78, 'Veg Maggie', 'Maggie', 50),
+  item(79, 'Paneer Maggie', 'Maggie', 60),
 
-  // 14. Combos - earns stamp (contains hot coffee)
-  {
-    id: 'm0000000-0000-0000-0000-000000000083',
-    cafe_id: DEMO_CAFE_ID,
-    name: 'Hot Coffee With Aloo Tikki Burger',
-    category: 'Combos',
-    price: 130,
-    earns_stamp: true,
-    is_available: true,
-  },
+  // MAIN COURSE · GRAVY (Veg - Half / Full)
+  item(80, 'Veg Manchurian Gravy', 'Main Course · Gravy', 150, { half_price: 80 }),
+  item(81, 'Paneer Manchurian Gravy', 'Main Course · Gravy', 170, { half_price: 100 }),
+  item(82, 'Paneer Chilly Gravy', 'Main Course · Gravy', 170, { half_price: 100 }),
+  item(83, 'Mushroom Chilly Gravy', 'Main Course · Gravy', 180, { half_price: 100 }),
+
+  // MAIN COURSE · DRY (Veg - Half / Full)
+  item(84, 'Veg Manchurian Dry', 'Main Course · Dry', 160, { half_price: 80 }),
+  item(85, 'Paneer Manchurian Dry', 'Main Course · Dry', 180, { half_price: 100 }),
+  item(86, 'Paneer Chilly Dry', 'Main Course · Dry', 180, { half_price: 100 }),
+  item(87, 'Mushroom Chilly Dry', 'Main Course · Dry', 180, { half_price: 100 }),
+
+  // ================= PAGE 2: NON-VEG =================
+  // SNACKS (Non-Veg)
+  item(88, 'Chicken Patties', 'Snacks', 30, { dietary: 'non_veg' }),
+  item(89, 'Chicken Cutlet', 'Snacks', 30, { dietary: 'non_veg' }),
+  item(90, 'Chicken Samosa', 'Snacks', 35, { dietary: 'non_veg' }),
+
+  // SOUPS (Non-Veg)
+  item(91, 'Chicken Soup', 'Soups', 60, { dietary: 'non_veg' }),
+
+  // BURGERS & ROLLS (Non-Veg)
+  item(92, 'Grilled Chicken Sandwich', 'Burgers & Rolls', 65, { dietary: 'non_veg' }),
+  item(93, 'Chicken Frankie', 'Burgers & Rolls', 85, { dietary: 'non_veg' }),
+  item(94, 'Chicken Burger', 'Burgers & Rolls', 70, { dietary: 'non_veg' }),
+  item(95, 'Chicken Crispy Burger', 'Burgers & Rolls', 80, { dietary: 'non_veg' }),
+  item(96, 'Chicken Croissant', 'Burgers & Rolls', 55, { dietary: 'non_veg' }),
+  item(97, 'Chicken Stuffed Bun', 'Burgers & Rolls', 45, { dietary: 'non_veg' }),
+  item(98, 'Chicken Bun', 'Burgers & Rolls', 45, { dietary: 'non_veg' }),
+  item(99, 'Chicken Cheese Roll', 'Burgers & Rolls', 75, { dietary: 'non_veg' }),
+  item(100, 'Chicken Zingy Parcel', 'Burgers & Rolls', 60, { dietary: 'non_veg' }),
+
+  // FRIED CHICKEN (Non-Veg)
+  item(101, 'Chicken Popcorn', 'Fried Chicken', 120, { dietary: 'non_veg' }),
+  item(102, 'Chicken Lollipop (4 pcs)', 'Fried Chicken', 120, { dietary: 'non_veg' }),
+  item(103, 'Chicken Wings (4 pcs)', 'Fried Chicken', 100, { dietary: 'non_veg' }),
+
+  // NOODLES (Non-Veg - Half / Full)
+  item(104, 'Chicken Noodle', 'Noodles', 150, { half_price: 80, dietary: 'non_veg' }),
+  item(105, 'Chicken Schezwan Noodle', 'Noodles', 160, { half_price: 90, dietary: 'non_veg' }),
+  item(106, 'Chicken Chilly Garlic Noodles', 'Noodles', 160, { half_price: 90, dietary: 'non_veg' }),
+  item(107, 'Egg Noodle', 'Noodles', 110, { half_price: 70, dietary: 'non_veg' }),
+
+  // FRIED RICE (Non-Veg - Half / Full)
+  item(108, 'Chicken Fried Rice', 'Fried Rice', 150, { half_price: 90, dietary: 'non_veg' }),
+  item(109, 'Chilly Garlic Chicken Rice', 'Fried Rice', 150, { half_price: 90, dietary: 'non_veg' }),
+  item(110, 'Egg Fried Rice', 'Fried Rice', 110, { half_price: 70, dietary: 'non_veg' }),
+
+  // MOMO (Non-Veg - Half / Full)
+  item(111, 'Chicken Momo', 'Momo', 130, { half_price: 70, dietary: 'non_veg' }),
+
+  // MAGGIE (Non-Veg)
+  item(112, 'Chicken Maggie', 'Maggie', 70, { dietary: 'non_veg' }),
+
+  // MAIN COURSE · GRAVY (Non-Veg - Half / Full)
+  item(113, 'Chicken Chilly Gravy', 'Main Course · Gravy', 180, { half_price: 100, dietary: 'non_veg' }),
+  item(114, 'Chicken Manchurian Gravy', 'Main Course · Gravy', 180, { half_price: 100, dietary: 'non_veg' }),
+  item(115, 'Chicken Lollipop Gravy (6 pcs)', 'Main Course · Gravy', 210, { dietary: 'non_veg' }),
+
+  // MAIN COURSE · DRY (Non-Veg - Half / Full)
+  item(116, 'Chicken Manchurian Dry', 'Main Course · Dry', 180, { half_price: 100, dietary: 'non_veg' }),
+  item(117, 'Chicken Chilly Dry', 'Main Course · Dry', 180, { half_price: 100, dietary: 'non_veg' }),
 ];
 
 const now = Date.now();
@@ -797,7 +220,6 @@ const hour = 3600 * 1000;
 const day = 86400 * 1000;
 
 export const INITIAL_CUSTOMERS: Customer[] = [
-  // Active regulars (0 - 5 days ago)
   {
     id: 'c0000000-0000-0000-0000-000000000001',
     cafe_id: DEMO_CAFE_ID,
@@ -807,7 +229,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 4,
     visit_count: 18,
     last_visit_at: new Date(now - 2 * hour).toISOString(),
-    favourite_item: 'Cappuccino',
+    favourite_item: 'Cold Coffee',
     marketing_consent: true,
     consent_at: new Date(now - 50 * day).toISOString(),
     created_at: new Date(now - 60 * day).toISOString(),
@@ -821,7 +243,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 9,
     visit_count: 12,
     last_visit_at: new Date(now - 1 * day).toISOString(),
-    favourite_item: 'Hazelnut Cappuccino',
+    favourite_item: 'Cold Coffee With Ice Cream',
     marketing_consent: true,
     consent_at: new Date(now - 40 * day).toISOString(),
     created_at: new Date(now - 45 * day).toISOString(),
@@ -835,7 +257,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 11,
     visit_count: 15,
     last_visit_at: new Date(now - 2 * day).toISOString(),
-    favourite_item: 'Cold Coffee',
+    favourite_item: 'Bun Makkhan',
     marketing_consent: true,
     consent_at: new Date(now - 55 * day).toISOString(),
     created_at: new Date(now - 58 * day).toISOString(),
@@ -849,7 +271,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 1,
     visit_count: 9,
     last_visit_at: new Date(now - 3 * day).toISOString(),
-    favourite_item: 'Caramel Latte',
+    favourite_item: 'Chocolate Coffee Crush',
     marketing_consent: true,
     consent_at: new Date(now - 30 * day).toISOString(),
     created_at: new Date(now - 35 * day).toISOString(),
@@ -863,7 +285,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 8,
     visit_count: 22,
     last_visit_at: new Date(now - 4 * day).toISOString(),
-    favourite_item: 'Irish Latte',
+    favourite_item: 'Chicken Burger',
     marketing_consent: true,
     consent_at: new Date(now - 75 * day).toISOString(),
     created_at: new Date(now - 80 * day).toISOString(),
@@ -877,13 +299,11 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 3,
     visit_count: 8,
     last_visit_at: new Date(now - 5 * day).toISOString(),
-    favourite_item: 'Frappe',
-    marketing_consent: false, // Opted out
+    favourite_item: 'Paneer Momo',
+    marketing_consent: false,
     consent_at: null,
     created_at: new Date(now - 25 * day).toISOString(),
   },
-
-  // 6 - 20 days ago (Active customer base)
   {
     id: 'c0000000-0000-0000-0000-000000000007',
     cafe_id: DEMO_CAFE_ID,
@@ -893,7 +313,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 6,
     visit_count: 5,
     last_visit_at: new Date(now - 7 * day).toISOString(),
-    favourite_item: 'Peri Peri Fries',
+    favourite_item: 'French Fries',
     marketing_consent: true,
     consent_at: new Date(now - 28 * day).toISOString(),
     created_at: new Date(now - 30 * day).toISOString(),
@@ -907,7 +327,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 10,
     visit_count: 11,
     last_visit_at: new Date(now - 9 * day).toISOString(),
-    favourite_item: 'Hot Chocolate',
+    favourite_item: 'Butter Coffee',
     marketing_consent: true,
     consent_at: new Date(now - 45 * day).toISOString(),
     created_at: new Date(now - 50 * day).toISOString(),
@@ -921,7 +341,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 12,
     visit_count: 14,
     last_visit_at: new Date(now - 12 * day).toISOString(),
-    favourite_item: 'Mocha',
+    favourite_item: 'Chicken Popcorn',
     marketing_consent: true,
     consent_at: new Date(now - 60 * day).toISOString(),
     created_at: new Date(now - 62 * day).toISOString(),
@@ -935,7 +355,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 5,
     visit_count: 7,
     last_visit_at: new Date(now - 15 * day).toISOString(),
-    favourite_item: 'Chocolate Frappe',
+    favourite_item: 'Kitkat Shake',
     marketing_consent: true,
     consent_at: new Date(now - 35 * day).toISOString(),
     created_at: new Date(now - 40 * day).toISOString(),
@@ -949,7 +369,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 2,
     visit_count: 6,
     last_visit_at: new Date(now - 18 * day).toISOString(),
-    favourite_item: 'Americano',
+    favourite_item: 'Kulhad Tea',
     marketing_consent: false,
     consent_at: null,
     created_at: new Date(now - 30 * day).toISOString(),
@@ -963,13 +383,11 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 7,
     visit_count: 13,
     last_visit_at: new Date(now - 20 * day).toISOString(),
-    favourite_item: 'Latte',
+    favourite_item: 'Veg Cheese Pizza',
     marketing_consent: true,
     consent_at: new Date(now - 55 * day).toISOString(),
     created_at: new Date(now - 60 * day).toISOString(),
   },
-
-  // 21 - 30 days ago (Qualifies for Comeback 21)
   {
     id: 'c0000000-0000-0000-0000-000000000013',
     cafe_id: DEMO_CAFE_ID,
@@ -1007,7 +425,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 3,
     visit_count: 6,
     last_visit_at: new Date(now - 28 * day).toISOString(),
-    favourite_item: 'Cheesy Garlic Bread',
+    favourite_item: 'Paneer Frankie',
     marketing_consent: true,
     consent_at: new Date(now - 50 * day).toISOString(),
     created_at: new Date(now - 55 * day).toISOString(),
@@ -1021,13 +439,11 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 1,
     visit_count: 8,
     last_visit_at: new Date(now - 30 * day).toISOString(),
-    favourite_item: 'Aloo Tikki Burger',
+    favourite_item: 'Veg Burger',
     marketing_consent: true,
     consent_at: new Date(now - 55 * day).toISOString(),
     created_at: new Date(now - 60 * day).toISOString(),
   },
-
-  // 31 - 45 days ago (Comeback 30 filter)
   {
     id: 'c0000000-0000-0000-0000-000000000017',
     cafe_id: DEMO_CAFE_ID,
@@ -1037,7 +453,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 6,
     visit_count: 5,
     last_visit_at: new Date(now - 33 * day).toISOString(),
-    favourite_item: 'Hazelnut Mocha',
+    favourite_item: 'Coffee',
     marketing_consent: true,
     consent_at: new Date(now - 42 * day).toISOString(),
     created_at: new Date(now - 46 * day).toISOString(),
@@ -1051,7 +467,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 2,
     visit_count: 7,
     last_visit_at: new Date(now - 35 * day).toISOString(),
-    favourite_item: 'Brownie Shake',
+    favourite_item: 'Chocolate Shake',
     marketing_consent: true,
     consent_at: new Date(now - 65 * day).toISOString(),
     created_at: new Date(now - 70 * day).toISOString(),
@@ -1065,7 +481,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 7,
     visit_count: 4,
     last_visit_at: new Date(now - 38 * day).toISOString(),
-    favourite_item: 'Espresso',
+    favourite_item: 'Ice Black Coffee',
     marketing_consent: false,
     consent_at: null,
     created_at: new Date(now - 45 * day).toISOString(),
@@ -1079,7 +495,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 11,
     visit_count: 10,
     last_visit_at: new Date(now - 41 * day).toISOString(),
-    favourite_item: 'Cappuccino',
+    favourite_item: 'Bun Malai',
     marketing_consent: true,
     consent_at: new Date(now - 70 * day).toISOString(),
     created_at: new Date(now - 75 * day).toISOString(),
@@ -1093,7 +509,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 9,
     visit_count: 3,
     last_visit_at: new Date(now - 43 * day).toISOString(),
-    favourite_item: 'Peri-Peri Maggi',
+    favourite_item: 'Paneer Maggie',
     marketing_consent: true,
     consent_at: new Date(now - 50 * day).toISOString(),
     created_at: new Date(now - 52 * day).toISOString(),
@@ -1107,13 +523,11 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 3,
     visit_count: 6,
     last_visit_at: new Date(now - 45 * day).toISOString(),
-    favourite_item: 'Dark Truffle Pastry',
+    favourite_item: 'Plum Slice Cake',
     marketing_consent: true,
     consent_at: new Date(now - 62 * day).toISOString(),
     created_at: new Date(now - 68 * day).toISOString(),
   },
-
-  // 46 - 65 days ago (Comeback 60 filter)
   {
     id: 'c0000000-0000-0000-0000-000000000023',
     cafe_id: DEMO_CAFE_ID,
@@ -1123,7 +537,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 10,
     visit_count: 4,
     last_visit_at: new Date(now - 48 * day).toISOString(),
-    favourite_item: 'Classic Paneer Wrap',
+    favourite_item: 'Chicken Frankie',
     marketing_consent: true,
     consent_at: new Date(now - 70 * day).toISOString(),
     created_at: new Date(now - 74 * day).toISOString(),
@@ -1137,7 +551,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 12,
     visit_count: 8,
     last_visit_at: new Date(now - 52 * day).toISOString(),
-    favourite_item: 'Frappe',
+    favourite_item: 'Cold Coffee',
     marketing_consent: true,
     consent_at: new Date(now - 75 * day).toISOString(),
     created_at: new Date(now - 80 * day).toISOString(),
@@ -1151,7 +565,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 5,
     visit_count: 5,
     last_visit_at: new Date(now - 55 * day).toISOString(),
-    favourite_item: 'Long Black',
+    favourite_item: 'Paneer Chilly Dry',
     marketing_consent: true,
     consent_at: new Date(now - 68 * day).toISOString(),
     created_at: new Date(now - 72 * day).toISOString(),
@@ -1165,7 +579,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 8,
     visit_count: 2,
     last_visit_at: new Date(now - 58 * day).toISOString(),
-    favourite_item: 'Blueberry Shake',
+    favourite_item: 'Khajoor Shake',
     marketing_consent: false,
     consent_at: null,
     created_at: new Date(now - 60 * day).toISOString(),
@@ -1179,7 +593,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 11,
     visit_count: 6,
     last_visit_at: new Date(now - 61 * day).toISOString(),
-    favourite_item: 'Caramel Hazelnut Frappe',
+    favourite_item: 'Chicken Lollipop (4 pcs)',
     marketing_consent: true,
     consent_at: new Date(now - 80 * day).toISOString(),
     created_at: new Date(now - 85 * day).toISOString(),
@@ -1193,13 +607,11 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 4,
     visit_count: 3,
     last_visit_at: new Date(now - 63 * day).toISOString(),
-    favourite_item: 'Rasmalai Pastry',
+    favourite_item: 'Cream Roll',
     marketing_consent: true,
     consent_at: new Date(now - 70 * day).toISOString(),
     created_at: new Date(now - 73 * day).toISOString(),
   },
-
-  // 66+ days ago (Inactive churned regulars)
   {
     id: 'c0000000-0000-0000-0000-000000000029',
     cafe_id: DEMO_CAFE_ID,
@@ -1209,7 +621,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 9,
     visit_count: 7,
     last_visit_at: new Date(now - 68 * day).toISOString(),
-    favourite_item: 'Hot Coffee With Aloo Tikki Burger',
+    favourite_item: 'Hakka Noodle',
     marketing_consent: true,
     consent_at: new Date(now - 85 * day).toISOString(),
     created_at: new Date(now - 88 * day).toISOString(),
@@ -1223,7 +635,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 1,
     visit_count: 5,
     last_visit_at: new Date(now - 72 * day).toISOString(),
-    favourite_item: 'Cortado',
+    favourite_item: 'Blue Curacao Mojito',
     marketing_consent: true,
     consent_at: new Date(now - 80 * day).toISOString(),
     created_at: new Date(now - 85 * day).toISOString(),
@@ -1235,9 +647,9 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     whatsapp_number: '+919876500031',
     birthday_day: 5,
     birthday_month: 10,
-    visit_count: 5, // Target reached! Has free coffee reward
+    visit_count: 5,
     last_visit_at: new Date(now - 1 * day).toISOString(),
-    favourite_item: 'Cinnamon Espresso Martini',
+    favourite_item: 'Cold Coffee',
     marketing_consent: true,
     consent_at: new Date(now - 20 * day).toISOString(),
     created_at: new Date(now - 25 * day).toISOString(),
@@ -1251,7 +663,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 2,
     visit_count: 1,
     last_visit_at: new Date(now - 3 * hour).toISOString(),
-    favourite_item: 'Virgin Mojito',
+    favourite_item: 'Soda Shikanji',
     marketing_consent: true,
     consent_at: new Date(now - 3 * hour).toISOString(),
     created_at: new Date(now - 3 * hour).toISOString(),
@@ -1264,8 +676,8 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_day: 14,
     birthday_month: 7,
     visit_count: 2,
-    last_visit_at: new Date(now - 2 * hour).toISOString(), // 2nd completed visit! Ready for review prompt
-    favourite_item: 'Paneer Tikka Sub',
+    last_visit_at: new Date(now - 2 * hour).toISOString(),
+    favourite_item: 'Paneer Pakoda (8 pcs)',
     marketing_consent: true,
     consent_at: new Date(now - 5 * day).toISOString(),
     created_at: new Date(now - 5 * day).toISOString(),
@@ -1279,7 +691,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 5,
     visit_count: 14,
     last_visit_at: new Date(now - 2 * day).toISOString(),
-    favourite_item: 'Irish Frappe',
+    favourite_item: 'Chilly Potato',
     marketing_consent: true,
     consent_at: new Date(now - 50 * day).toISOString(),
     created_at: new Date(now - 55 * day).toISOString(),
@@ -1293,7 +705,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 3,
     visit_count: 8,
     last_visit_at: new Date(now - 4 * day).toISOString(),
-    favourite_item: 'Vegetable Maggi',
+    favourite_item: 'Veg Maggie',
     marketing_consent: false,
     consent_at: null,
     created_at: new Date(now - 30 * day).toISOString(),
@@ -1307,7 +719,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 11,
     visit_count: 11,
     last_visit_at: new Date(now - 5 * day).toISOString(),
-    favourite_item: 'Cookie Crumble Mocha',
+    favourite_item: 'Chocolate Coffee Crush',
     marketing_consent: true,
     consent_at: new Date(now - 40 * day).toISOString(),
     created_at: new Date(now - 45 * day).toISOString(),
@@ -1321,7 +733,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 8,
     visit_count: 5,
     last_visit_at: new Date(now - 6 * day).toISOString(),
-    favourite_item: 'Loaded Burger',
+    favourite_item: 'Chicken Crispy Burger',
     marketing_consent: true,
     consent_at: new Date(now - 35 * day).toISOString(),
     created_at: new Date(now - 38 * day).toISOString(),
@@ -1335,7 +747,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 12,
     visit_count: 16,
     last_visit_at: new Date(now - 7 * day).toISOString(),
-    favourite_item: 'Hazelnut Chocochips',
+    favourite_item: 'Grill Bun Makkhan',
     marketing_consent: true,
     consent_at: new Date(now - 65 * day).toISOString(),
     created_at: new Date(now - 70 * day).toISOString(),
@@ -1349,7 +761,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 4,
     visit_count: 3,
     last_visit_at: new Date(now - 9 * day).toISOString(),
-    favourite_item: 'Chocolate Doughnut',
+    favourite_item: 'Chicken Momo',
     marketing_consent: false,
     consent_at: null,
     created_at: new Date(now - 15 * day).toISOString(),
@@ -1363,7 +775,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     birthday_month: 7,
     visit_count: 10,
     last_visit_at: new Date(now - 10 * day).toISOString(),
-    favourite_item: 'Cranberry',
+    favourite_item: 'Lassi',
     marketing_consent: true,
     consent_at: new Date(now - 48 * day).toISOString(),
     created_at: new Date(now - 52 * day).toISOString(),
@@ -1371,7 +783,6 @@ export const INITIAL_CUSTOMERS: Customer[] = [
 ];
 
 export const INITIAL_STAMPS: Stamp[] = [
-  // Aarav Sharma has 3 stamps toward his 5 target
   {
     id: 's0000000-0000-0000-0000-000000000001',
     cafe_id: DEMO_CAFE_ID,
@@ -1393,7 +804,6 @@ export const INITIAL_STAMPS: Stamp[] = [
     order_id: 'o0000000-0000-0000-0000-000000000003',
     created_at: new Date(now - 2 * hour).toISOString(),
   },
-  // Ananya Patel has 2 stamps
   {
     id: 's0000000-0000-0000-0000-000000000004',
     cafe_id: DEMO_CAFE_ID,
@@ -1424,41 +834,59 @@ export const INITIAL_REWARDS: Reward[] = [
   },
 ];
 
-// Helper to generate 200 realistic orders for local mock DB
 export function generateInitialOrders(): Order[] {
   const orders: Order[] = [];
   const menu = INITIAL_MENU_ITEMS;
+  const coffeeItems = menu.filter(m => m.earns_stamp);
+  const foodItems = menu.filter(m => !m.earns_stamp);
 
   for (let i = 1; i <= 200; i++) {
     const custIndex = (i * 7) % INITIAL_CUSTOMERS.length;
     const cust = INITIAL_CUSTOMERS[custIndex];
     const isToday = i <= 14;
-    
+
     let daysAgo = 0;
     let status: Order['status'] = 'completed';
 
     if (isToday) {
-      daysAgo = (i * 0.03); // hours ago today
+      daysAgo = i * 0.03;
       if (i === 1 || i === 2) status = 'new';
       else if (i === 3 || i === 4) status = 'preparing';
       else status = 'completed';
     } else {
-      daysAgo = (i * 0.3) + 1; // spread 1 to 60 days
+      daysAgo = i * 0.3 + 1;
       status = 'completed';
     }
 
     const tableNumber = ((i % 12) + 1).toString();
-    const item1 = menu[i % 25]; // coffee / beverage
-    const item2 = menu[25 + (i % (menu.length - 25))]; // shakes, bites, sandwiches, etc.
+    const item1 = coffeeItems[i % coffeeItems.length];
+    const item2 = foodItems[i % foodItems.length];
 
     const items = [
-      { id: item1.id, name: item1.name, price: item1.price, quantity: 1, earns_stamp: item1.earns_stamp },
+      {
+        id: item1.id,
+        menu_item_id: item1.id,
+        name: item1.name,
+        price: item1.price,
+        quantity: 1,
+        earns_stamp: item1.earns_stamp,
+        dietary: item1.dietary,
+      },
     ];
     if (i % 2 === 0 && item2) {
-      items.push({ id: item2.id, name: item2.name, price: item2.price, quantity: 1, earns_stamp: item2.earns_stamp });
+      items.push({
+        id: item2.id,
+        menu_item_id: item2.id,
+        name: item2.half_price ? `${item2.name} (Half)` : item2.name,
+        price: item2.half_price || item2.price,
+        quantity: 1,
+        earns_stamp: item2.earns_stamp,
+        dietary: item2.dietary,
+      });
     }
 
-    const amount = Number(items.reduce((sum, item) => sum + (item.price * item.quantity), 0).toFixed(2));
+    const amount = Number(items.reduce((sum, it) => sum + it.price * it.quantity, 0).toFixed(2));
+    const isPaid = status === 'completed' || i % 2 === 1;
 
     orders.push({
       id: `ord-${1000 + i}`,
@@ -1468,7 +896,10 @@ export function generateInitialOrders(): Order[] {
       items,
       amount,
       status,
-      notes: i % 7 === 0 ? 'Less sugar please' : i % 5 === 0 ? 'Make it extra hot' : null,
+      payment_status: isPaid ? 'paid' : 'pending',
+      payment_method: isPaid ? (i % 3 === 0 ? 'upi' : 'counter') : 'counter',
+      paid_at: isPaid ? new Date(now - daysAgo * day).toISOString() : null,
+      notes: i % 7 === 0 ? 'Less sugar please' : i % 5 === 0 ? 'Extra spicy' : null,
       created_at: new Date(now - daysAgo * day).toISOString(),
     });
   }

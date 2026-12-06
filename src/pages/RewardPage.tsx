@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { useCafe } from '../context/CafeContext';
 import { db } from '../lib/db';
 import { Reward, Customer } from '../types/database';
 import { Header } from '../components/Header';
+import { GLOBE_GOOGLE_REVIEW_URL, GLOBE_INSTAGRAM_URL } from '../lib/mockData';
 import {
   Sparkles,
   Gift,
@@ -12,17 +13,14 @@ import {
   Star,
   ExternalLink,
   Coffee,
-  ArrowRight,
-  ShieldCheck,
   CheckCircle2,
-  Clock,
   Heart,
+  Instagram,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export const RewardPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const { cafe, deviceCustomer } = useCafe();
 
   const [reward, setReward] = useState<Reward | null>(null);
@@ -45,13 +43,11 @@ export const RewardPage: React.FC = () => {
           matchedReward = await db.getRewardByCode(codeParam);
         }
 
-        // If no code param or not found, check device customer's rewards
         if (!matchedReward && deviceCustomer) {
           const custRewards = await db.getCustomerRewards(cafe.id, deviceCustomer.id);
           matchedReward = custRewards[0] || null;
         }
 
-        // Fallback: check any recent reward for demo
         if (!matchedReward) {
           const allRewards = await db.getAllRewards(cafe.id);
           matchedReward = allRewards[0] || null;
@@ -74,11 +70,10 @@ export const RewardPage: React.FC = () => {
     fetchReward();
   }, [cafe, codeParam, deviceCustomer]);
 
-  // Trigger celebration confetti on mount
   useEffect(() => {
     if (reward && reward.status === 'active') {
       const end = Date.now() + 1.2 * 1000;
-      const colors = ['#E06D53', '#F59E0B', '#10B981', '#3B82F6'];
+      const colors = ['#173A2C', '#D4A13E', '#10B981', '#FAF4E6'];
 
       (function frame() {
         confetti({
@@ -110,19 +105,13 @@ export const RewardPage: React.FC = () => {
     setTimeout(() => setCopied(false), 2500);
   };
 
-  // Google Review Click Handler (opens link & logs click, never conditions reward)
   const handleReviewClick = async () => {
     if (!cafe) return;
     setReviewClicked(true);
 
     try {
-      // 1. Log review click in reviews table
       await db.logReviewClick(cafe.id, customer?.id || deviceCustomer?.id);
-
-      // 2. Open Google review link in new tab
-      const targetUrl =
-        cafe.google_review_link ||
-        'https://search.google.com/local/writereview';
+      const targetUrl = cafe.google_review_link || GLOBE_GOOGLE_REVIEW_URL;
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     } catch (e) {
       console.error('Failed to log review click:', e);
@@ -131,42 +120,27 @@ export const RewardPage: React.FC = () => {
 
   const isRedeemed = reward?.status === 'redeemed';
   const customerName = customer?.name || deviceCustomer?.name || 'Valued Guest';
+  const instagramUrl = cafe?.instagram_url || GLOBE_INSTAGRAM_URL;
 
   return (
-    <div className="min-h-screen bg-stone-100/70 pb-28">
+    <div className="min-h-screen bg-[#FAF4E6] pb-28">
       <Header showTableBadge={false} />
 
       <main className="max-w-md mx-auto px-4 pt-5 space-y-5">
         {loading ? (
           <div className="space-y-5 animate-pulse">
-            <div className="text-center space-y-2 pt-2">
-              <div className="w-14 h-14 rounded-2xl bg-stone-200 mx-auto" />
-              <div className="h-5 w-36 bg-stone-200 rounded-full mx-auto" />
-              <div className="h-7 w-56 bg-stone-200 rounded-md mx-auto" />
-              <div className="h-3 w-64 bg-stone-150 rounded mx-auto" />
-            </div>
-
-            <div className="rounded-3xl border border-stone-200 bg-white p-6 space-y-4">
+            <div className="rounded-3xl border border-[#D4A13E]/30 bg-white p-6 space-y-4">
               <div className="h-4 w-32 bg-stone-200 rounded mx-auto" />
-              <div className="h-16 w-full bg-stone-100 rounded-2xl border-2 border-dashed border-stone-200" />
-              <div className="h-3 w-44 bg-stone-150 rounded mx-auto" />
-            </div>
-
-            <div className="rounded-3xl border border-stone-200 bg-white p-5 space-y-3">
-              <div className="h-4 w-44 bg-stone-200 rounded mx-auto" />
-              <div className="h-11 w-full bg-stone-200 rounded-2xl" />
+              <div className="h-16 w-full bg-stone-100 rounded-2xl" />
             </div>
           </div>
         ) : !reward ? (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-soft text-center space-y-4">
-            <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white mx-auto shadow-soft"
-              style={{ backgroundColor: 'var(--accent-color, #E06D53)' }}
-            >
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D4A13E]/40 shadow-soft text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#173A2C] text-[#D4A13E] flex items-center justify-center mx-auto shadow-soft">
               <Gift className="w-7 h-7" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-stone-900">
+              <h3 className="text-base font-bold text-[#173A2C]">
                 {codeParam ? `Voucher "${codeParam}" Not Found` : 'No Active Free Drink Reward Found'}
               </h3>
               <p className="text-xs text-stone-500 max-w-xs mx-auto mt-1 leading-relaxed">
@@ -178,15 +152,14 @@ export const RewardPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
               <Link
                 to="/card"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl text-white font-bold text-xs shadow-soft active:scale-95 transition-all"
-                style={{ backgroundColor: 'var(--accent-color, #E06D53)' }}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-[#173A2C] text-[#FAF4E6] font-bold text-xs shadow-soft"
               >
-                <Coffee className="w-4 h-4" />
+                <Coffee className="w-4 h-4 text-[#D4A13E]" />
                 <span>View Stamp Card</span>
               </Link>
               <Link
                 to="/order?table=1"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl bg-stone-100 hover:bg-stone-200 text-[#173A2C] font-bold text-xs"
               >
                 <span>Browse Menu</span>
               </Link>
@@ -196,76 +169,66 @@ export const RewardPage: React.FC = () => {
           <>
             {/* CELEBRATION HEADER */}
             <div className="text-center space-y-1.5 pt-2">
-              <div
-                className="w-14 h-14 rounded-2xl flex items-center justify-center text-white mx-auto shadow-float animate-in zoom-in-50 duration-300"
-                style={{ backgroundColor: 'var(--accent-color, #E06D53)' }}
-              >
-                <Gift className="w-7 h-7" />
+              <div className="w-16 h-16 rounded-full bg-[#FAF4E6] p-1 ring-2 ring-[#D4A13E] mx-auto shadow-gold overflow-hidden">
+                <img
+                  src={cafe?.logo_url || '/globe-logo.png'}
+                  alt="Globe Bakers & Cafe"
+                  className="w-full h-full object-cover rounded-full"
+                />
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-extrabold uppercase tracking-wider">
-                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#173A2C] text-[#D4A13E] text-xs font-extrabold uppercase tracking-wider">
+                <Sparkles className="w-3.5 h-3.5" />
                 <span>Stamp Target Reached!</span>
               </div>
-              <h1 className="text-2xl font-black text-stone-900 tracking-tight">
+              <h1 className="text-2xl font-serif font-bold text-[#173A2C] tracking-tight">
                 {isRedeemed ? 'Free Coffee Voucher' : 'Your Free Coffee is Ready!'}
               </h1>
-              <p className="text-xs text-stone-500">
-                Congratulations <span className="font-bold text-stone-800">{customerName}</span>, thank you for being a loyal customer at {cafe?.name}.
+              <p className="text-xs text-stone-600">
+                Congratulations <span className="font-bold text-[#173A2C]">{customerName}</span>, thank you for loving {cafe?.name}.
               </p>
             </div>
 
             {/* VOUCHER CARD */}
             <div
-              className={`relative overflow-hidden rounded-3xl border p-6 text-center shadow-float transition-all ${
+              className={`relative overflow-hidden rounded-3xl border-2 p-6 text-center shadow-float transition-all ${
                 isRedeemed
                   ? 'bg-stone-100 border-stone-300 text-stone-500'
-                  : 'bg-linear-to-b from-stone-900 via-stone-850 to-stone-900 border-stone-800 text-white'
+                  : 'bg-gradient-to-b from-[#173A2C] via-[#123023] to-[#0F281E] border-[#D4A13E] text-[#FAF4E6]'
               }`}
             >
-              {/* Background badge icon */}
-              <div className="absolute -right-8 -top-8 opacity-5 pointer-events-none">
-                <Coffee className="w-48 h-48 text-white" />
-              </div>
-
-              {/* Status Pill */}
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-4">
                 {isRedeemed ? (
-                  <span className="flex items-center gap-1.5 text-stone-500 bg-stone-200 px-3 py-1 rounded-full">
+                  <span className="flex items-center gap-1.5 text-stone-600 bg-stone-200 px-3 py-1 rounded-full">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Redeemed on {new Date(reward.redeemed_at || reward.created_at).toLocaleDateString()}</span>
                   </span>
                 ) : (
-                  <span
-                    className="flex items-center gap-1.5 text-white px-3 py-1 rounded-full shadow-inner animate-pulse"
-                    style={{ backgroundColor: 'var(--accent-color, #E06D53)' }}
-                  >
+                  <span className="flex items-center gap-1.5 bg-[#D4A13E] text-[#0F281E] px-3 py-1 rounded-full shadow-inner animate-pulse font-extrabold">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Active Voucher • Ready to Claim</span>
                   </span>
                 )}
               </div>
 
-              {/* Huge Voucher Code */}
               <div className="my-2">
-                <p className="text-[11px] uppercase tracking-widest text-stone-400 font-bold">
+                <p className="text-[11px] uppercase tracking-widest text-[#D4A13E] font-bold">
                   Voucher Code
                 </p>
                 <div
-                  className={`mt-1 font-mono text-3xl sm:text-4xl font-black tracking-wider py-2 px-4 rounded-2xl select-all inline-block border-2 ${
+                  className={`mt-1 font-mono text-3xl sm:text-4xl font-black tracking-wider py-2 px-5 rounded-2xl select-all inline-block border-2 ${
                     isRedeemed
                       ? 'border-stone-300 bg-stone-200/60 line-through text-stone-400'
-                      : 'border-dashed border-stone-700 bg-stone-950/80 text-white'
+                      : 'border-dashed border-[#D4A13E] bg-[#0F281E] text-[#FAF4E6]'
                   }`}
                 >
                   {reward.code}
                 </div>
               </div>
 
-              {/* Copy Code button */}
               {!isRedeemed && (
                 <button
                   onClick={handleCopyCode}
-                  className="mt-3 px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-750 border border-stone-700 text-stone-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="mt-3 px-4 py-2 rounded-xl bg-[#0F281E] hover:bg-[#D4A13E] hover:text-[#0F281E] border border-[#D4A13E]/60 text-[#FAF4E6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   {copied ? (
                     <>
@@ -274,60 +237,69 @@ export const RewardPage: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-stone-400" />
+                      <Copy className="w-3.5 h-3.5 text-[#D4A13E]" />
                       <span>Copy Code</span>
                     </>
                   )}
                 </button>
               )}
 
-              {/* Instructions */}
-              <div className="mt-5 pt-4 border-t border-stone-800/80 text-xs text-stone-400 space-y-1">
-                <p className="font-semibold text-stone-300">
+              <div className="mt-5 pt-4 border-t border-white/15 text-xs text-[#FAF4E6]/80 space-y-1">
+                <p className="font-semibold text-[#D4A13E]">
                   {isRedeemed
-                    ? 'This voucher has been redeemed at the till.'
-                    : 'Show this screen or quote this code to your barista.'}
+                    ? 'This voucher has been redeemed at the counter.'
+                    : 'Show this screen or quote this code at Globe Bakers counter.'}
                 </p>
-                <p className="text-[11px] text-stone-500">
-                  Valid for any specialty coffee, tea, or cold brew • No expiration hassle
+                <p className="text-[11px] text-[#FAF4E6]/65">
+                  Valid on Coffee, Cold Coffee, or Specialty Bakes
                 </p>
               </div>
             </div>
 
-            {/* SEPARATE GOOGLE REVIEW BUTTON (PROMPT REQUIREMENT) */}
-            <div className="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-xs space-y-3">
+            {/* GOOGLE REVIEW & INSTAGRAM */}
+            <div className="bg-white rounded-3xl p-5 border border-[#D4A13E]/50 shadow-xs space-y-3">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
-                  <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
+                <div className="w-10 h-10 rounded-2xl bg-[#FAF4E6] text-[#C48F2D] border border-[#D4A13E] flex items-center justify-center shrink-0">
+                  <Star className="w-5 h-5 fill-[#D4A13E] text-[#C48F2D]" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-stone-900 text-sm">
-                    Enjoying your coffee at {cafe?.name}?
+                  <h3 className="font-bold text-[#173A2C] text-sm">
+                    Enjoying {cafe?.name}?
                   </h3>
-                  <p className="text-xs text-stone-500 mt-0.5 leading-relaxed">
-                    A quick 5-star Google review helps our small independent cafe thrive and reach more coffee lovers.
+                  <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
+                    A quick 5-star Google review &amp; Instagram follow helps our BKT heritage cafe since 1969 grow!
                   </p>
                 </div>
               </div>
 
-              {/* Review Button */}
               <button
                 onClick={handleReviewClick}
-                className="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-stone-50 border-2 border-stone-300 text-stone-900 font-extrabold text-sm shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3.5 px-4 rounded-2xl bg-[#173A2C] text-[#FAF4E6] border border-[#D4A13E] font-extrabold text-sm shadow-soft active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <div className="flex items-center gap-0.5 text-amber-400">
+                <div className="flex items-center gap-0.5">
                   {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    <Star key={i} className="w-4 h-4 fill-[#D4A13E] text-[#D4A13E]" />
                   ))}
                 </div>
                 <span className="ml-1">Leave a Google review</span>
-                <ExternalLink className="w-4 h-4 text-stone-400 ml-0.5" />
+                <ExternalLink className="w-4 h-4 text-[#D4A13E] ml-0.5" />
               </button>
 
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-amber-500 text-white font-extrabold text-xs shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+              >
+                <Instagram className="w-4 h-4" />
+                <span>Follow @globe__cafe_bkt on Instagram</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+              </a>
+
               {reviewClicked && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-semibold flex items-center gap-2 animate-in fade-in duration-200">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-semibold flex items-center gap-2">
                   <Heart className="w-4 h-4 text-rose-500 fill-rose-500 shrink-0" />
-                  <span>Thank you! Your click was recorded and means the world to our small team.</span>
+                  <span>Thank you! Your click was recorded and means the world to our team.</span>
                 </div>
               )}
 
@@ -336,20 +308,19 @@ export const RewardPage: React.FC = () => {
               </p>
             </div>
 
-            {/* Quick Actions */}
             <div className="grid grid-cols-2 gap-3 pt-1">
               <Link
                 to="/order?table=1"
-                className="py-3.5 px-4 rounded-2xl bg-white border border-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs hover:bg-stone-50 active:scale-95 transition-all"
+                className="py-3.5 px-4 rounded-2xl bg-white border border-[#D4A13E]/40 text-[#173A2C] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs"
               >
-                <Coffee className="w-4 h-4" />
+                <Coffee className="w-4 h-4 text-[#C48F2D]" />
                 <span>Order Drink</span>
               </Link>
               <Link
                 to="/card"
-                className="py-3.5 px-4 rounded-2xl bg-white border border-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs hover:bg-stone-50 active:scale-95 transition-all"
+                className="py-3.5 px-4 rounded-2xl bg-white border border-[#D4A13E]/40 text-[#173A2C] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs"
               >
-                <Sparkles className="w-4 h-4 text-amber-500" />
+                <Sparkles className="w-4 h-4 text-[#C48F2D]" />
                 <span>My Stamp Card</span>
               </Link>
             </div>

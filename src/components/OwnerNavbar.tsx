@@ -6,20 +6,18 @@ import { RedeemModal } from './owner/RedeemModal';
 import { AutomationsModal } from './owner/AutomationsModal';
 import {
   UtensilsCrossed,
-  Sparkles,
   Users,
   Settings,
   QrCode,
   LogOut,
   ExternalLink,
-  Store,
-  Clock,
   Gift,
   Calendar,
+  Shield,
 } from 'lucide-react';
 
 export const OwnerNavbar: React.FC = () => {
-  const { ownerUser, logout } = useAuth();
+  const { logout } = useAuth();
   const { cafe, isSupabase } = useCafe();
   const navigate = useNavigate();
   const [isRedeemOpen, setIsRedeemOpen] = useState(false);
@@ -39,30 +37,31 @@ export const OwnerNavbar: React.FC = () => {
 
   return (
     <>
-      <header className="bg-stone-900 border-b border-stone-800 sticky top-0 z-30 text-white">
+      <header className="bg-[#0F281E] border-b-2 border-[#D4A13E]/60 sticky top-0 z-30 text-[#FAF4E6]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between h-16">
             {/* Brand & Cafe Name */}
             <div className="flex items-center gap-3">
               <Link to="/owner/dashboard" className="flex items-center gap-2.5">
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-white shadow-soft"
-                  style={{ backgroundColor: 'var(--accent-color, #E06D53)' }}
-                >
-                  <Store className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-full bg-[#FAF4E6] p-0.5 ring-2 ring-[#D4A13E] overflow-hidden shrink-0">
+                  <img
+                    src={cafe?.logo_url || '/globe-logo.png'}
+                    alt={cafe?.name || 'Globe Bakers & Cafe'}
+                    className="w-full h-full object-cover rounded-full"
+                  />
                 </div>
                 <div>
-                  <span className="font-extrabold text-base tracking-tight block leading-tight">
-                    {cafe?.name || 'CafeLoop'}
+                  <span className="font-serif font-bold text-base tracking-tight block leading-tight text-[#FAF4E6]">
+                    {cafe?.name || 'Globe Bakers & Cafe, BKT'}
                   </span>
-                  <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider">
+                  <span className="text-[10px] uppercase font-bold text-[#D4A13E] tracking-widest">
                     Owner Portal
                   </span>
                 </div>
               </Link>
 
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-stone-800 text-[11px] font-semibold text-stone-300 border border-stone-700 ml-2">
-                <span className={`w-2 h-2 rounded-full ${isSupabase ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+              <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#173A2C] text-[11px] font-semibold text-[#FAF4E6]/90 border border-[#D4A13E]/40 ml-2">
+                <span className={`w-2 h-2 rounded-full ${isSupabase ? 'bg-emerald-400 animate-pulse' : 'bg-[#D4A13E]'}`} />
                 <span>{isSupabase ? 'Supabase Live' : 'Demo Store'}</span>
               </span>
             </div>
@@ -74,10 +73,10 @@ export const OwnerNavbar: React.FC = () => {
                   key={to}
                   to={to}
                   className={({ isActive }) =>
-                    `flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                    `flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
                       isActive
-                        ? 'bg-stone-800 text-white shadow-inner'
-                        : 'text-stone-400 hover:text-stone-200 hover:bg-stone-850'
+                        ? 'bg-[#173A2C] text-[#D4A13E] border border-[#D4A13E]/50 shadow-inner'
+                        : 'text-[#FAF4E6]/75 hover:text-white hover:bg-[#173A2C]/60'
                     }`
                   }
                 >
@@ -87,39 +86,48 @@ export const OwnerNavbar: React.FC = () => {
               ))}
             </nav>
 
-            {/* Right Actions: Automations, Redeem Voucher, Customer view & Logout */}
+            {/* Right Actions */}
             <div className="flex items-center gap-2">
+              <Link
+                to="/super-admin"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#173A2C] hover:bg-[#1E4A39] text-[#D4A13E] border border-[#D4A13E]/50 text-xs font-bold transition-all"
+                title="Open Super Admin Portal"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Super Admin</span>
+              </Link>
+
               <button
                 onClick={() => setIsAutomationsOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-300 hover:text-white border border-stone-700 text-xs font-bold transition-all cursor-pointer shadow-soft"
-                title="Manage daily scheduled automations (Jobs A, B, C & STOP opt-out)"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#173A2C] hover:bg-[#1E4A39] text-[#FAF4E6] border border-white/15 text-xs font-bold transition-all cursor-pointer"
+                title="Manage daily scheduled WhatsApp automations"
               >
-                <Calendar className="w-3.5 h-3.5 text-blue-400" />
+                <Calendar className="w-3.5 h-3.5 text-[#D4A13E]" />
                 <span className="hidden sm:inline">Automations</span>
               </button>
 
               <button
                 onClick={() => setIsRedeemOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all cursor-pointer shadow-soft"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D4A13E] hover:brightness-105 text-[#0F281E] text-xs font-extrabold transition-all cursor-pointer shadow-gold"
                 title="Redeem customer reward voucher"
               >
-                <Gift className="w-3.5 h-3.5 text-amber-400" />
+                <Gift className="w-3.5 h-3.5" />
                 <span>Redeem Code</span>
               </button>
 
               <Link
                 to="/order?table=1"
                 target="_blank"
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-300 text-xs font-semibold border border-stone-700 transition-colors"
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#173A2C] hover:bg-[#1E4A39] text-[#FAF4E6]/90 text-xs font-semibold border border-white/15 transition-colors"
                 title="Open customer order page"
               >
                 <span>Customer View</span>
-                <ExternalLink className="w-3.5 h-3.5 text-stone-400" />
+                <ExternalLink className="w-3.5 h-3.5 text-[#D4A13E]" />
               </Link>
 
               <button
                 onClick={handleLogout}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-800/80 hover:bg-stone-800 text-stone-400 hover:text-red-400 text-xs font-semibold transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#173A2C]/60 hover:bg-red-950/70 text-stone-300 hover:text-red-300 text-xs font-semibold transition-colors cursor-pointer"
                 title="Sign Out"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -129,7 +137,7 @@ export const OwnerNavbar: React.FC = () => {
           </div>
 
           {/* Mobile Navigation Bar */}
-          <div className="md:hidden flex items-center justify-around py-2 border-t border-stone-800/80 overflow-x-auto no-scrollbar gap-1">
+          <div className="md:hidden flex items-center justify-around py-2 border-t border-white/10 overflow-x-auto no-scrollbar gap-1">
             {navLinks.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
@@ -137,8 +145,8 @@ export const OwnerNavbar: React.FC = () => {
                 className={({ isActive }) =>
                   `flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
                     isActive
-                      ? 'bg-stone-800 text-white'
-                      : 'text-stone-400 hover:text-stone-200'
+                      ? 'bg-[#173A2C] text-[#D4A13E]'
+                      : 'text-[#FAF4E6]/70 hover:text-white'
                   }`
                 }
               >
@@ -150,10 +158,7 @@ export const OwnerNavbar: React.FC = () => {
         </div>
       </header>
 
-      {/* Redeem Voucher Modal */}
       <RedeemModal isOpen={isRedeemOpen} onClose={() => setIsRedeemOpen(false)} />
-
-      {/* Daily Scheduled Automations Modal */}
       <AutomationsModal isOpen={isAutomationsOpen} onClose={() => setIsAutomationsOpen(false)} />
     </>
   );

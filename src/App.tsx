@@ -12,6 +12,9 @@ import { ComebackPage } from './pages/owner/ComebackPage';
 import { SettingsPage } from './pages/owner/SettingsPage';
 import { QrCodesPage } from './pages/owner/QrCodesPage';
 import { OwnerGuard } from './components/OwnerGuard';
+import { SuperAdminGuard } from './components/SuperAdminGuard';
+import { SuperAdminLoginPage } from './pages/superadmin/SuperAdminLoginPage';
+import { SuperAdminPage } from './pages/superadmin/SuperAdminPage';
 
 export const App: React.FC = () => {
   return (
@@ -40,8 +43,6 @@ export const App: React.FC = () => {
                 </OwnerGuard>
               }
             />
-
-            {/* Placeholders for upcoming owner sections */}
             <Route
               path="/owner/comeback"
               element={
@@ -64,6 +65,17 @@ export const App: React.FC = () => {
                 <OwnerGuard>
                   <QrCodesPage />
                 </OwnerGuard>
+              }
+            />
+
+            {/* Super Admin Portal */}
+            <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
+            <Route
+              path="/super-admin"
+              element={
+                <SuperAdminGuard>
+                  <SuperAdminPage />
+                </SuperAdminGuard>
               }
             />
 

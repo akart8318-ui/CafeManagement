@@ -11,13 +11,20 @@ create extension if not exists pgcrypto;
 create table if not exists cafes (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  logo_url text,
-  accent_colour text not null default '#E06D53',
+  tagline text default 'BAKERS & CAFE · BKT · SINCE 1969',
+  location text default 'BKT, Lucknow',
+  logo_url text default '/globe-logo.png',
+  accent_colour text not null default '#173A2C',
+  gold_colour text default '#D4A13E',
   currency text not null default '₹',
   timezone text not null default 'Asia/Kolkata',
-  google_review_link text default 'https://search.google.com/local/writereview',
+  google_review_link text default 'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo',
+  instagram_url text default 'https://www.instagram.com/globe__cafe_bkt/',
   stamp_target integer not null default 5,
   comeback_days integer not null default 21,
+  table_count integer not null default 12,
+  wifi_ssid text default 'GlobeCafe_BKT',
+  wifi_password text default 'since1969',
   created_at timestamptz not null default now()
 );
 
@@ -45,6 +52,8 @@ create table if not exists menu_items (
   name text not null,
   category text not null,
   price numeric(10, 2) not null,
+  half_price numeric(10, 2),
+  dietary text not null default 'veg' check (dietary in ('veg', 'non_veg')),
   earns_stamp boolean not null default true,
   is_available boolean not null default true,
   created_at timestamptz not null default now()
@@ -59,6 +68,9 @@ create table if not exists orders (
   items jsonb not null default '[]'::jsonb,
   amount numeric(10, 2) not null default 0,
   status text not null default 'new' check (status in ('new', 'preparing', 'completed', 'cancelled')),
+  payment_status text not null default 'pending' check (payment_status in ('pending', 'paid')),
+  payment_method text default 'counter',
+  paid_at timestamptz,
   notes text,
   created_at timestamptz not null default now()
 );
