@@ -17,6 +17,10 @@ export interface Cafe {
   table_count?: number;          // default 12
   wifi_ssid?: string | null;
   wifi_password?: string | null;
+  automation_config?: WhatsAppAutomationConfig | null;
+  offer_templates?: Record<string, string> | null;
+  super_admin_pin?: string | null;
+  last_autosweep_at?: string | null;
   created_at?: string;
 }
 

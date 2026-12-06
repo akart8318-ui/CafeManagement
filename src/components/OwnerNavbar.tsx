@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Gift,
   Calendar,
-  Shield,
 } from 'lucide-react';
 
 export const OwnerNavbar: React.FC = () => {
@@ -61,8 +60,8 @@ export const OwnerNavbar: React.FC = () => {
               </Link>
 
               <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#173A2C] text-[11px] font-semibold text-[#FAF4E6]/90 border border-[#D4A13E]/40 ml-2">
-                <span className={`w-2 h-2 rounded-full ${isSupabase ? 'bg-emerald-400 animate-pulse' : 'bg-[#D4A13E]'}`} />
-                <span>{isSupabase ? 'Supabase Live' : 'Demo Store'}</span>
+                <span className={`w-2 h-2 rounded-full ${isSupabase ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                <span>{isSupabase ? 'Database Live' : 'Local Preview'}</span>
               </span>
             </div>
 
@@ -86,17 +85,8 @@ export const OwnerNavbar: React.FC = () => {
               ))}
             </nav>
 
-            {/* Right Actions */}
+            {/* Right Owner Actions */}
             <div className="flex items-center gap-2">
-              <Link
-                to="/super-admin"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#173A2C] hover:bg-[#1E4A39] text-[#D4A13E] border border-[#D4A13E]/50 text-xs font-bold transition-all"
-                title="Open Super Admin Portal"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Super Admin</span>
-              </Link>
-
               <button
                 onClick={() => setIsAutomationsOpen(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#173A2C] hover:bg-[#1E4A39] text-[#FAF4E6] border border-white/15 text-xs font-bold transition-all cursor-pointer"

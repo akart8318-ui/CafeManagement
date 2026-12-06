@@ -6,6 +6,7 @@ import { db, OfferTemplates, DEFAULT_OFFER_TEMPLATES, DEFAULT_AUTOMATION_CONFIG 
 import {
   MenuItem,
   Customer,
+  Order,
   WhatsAppAutomationConfig,
   WhatsAppLog,
   DietaryType,
@@ -42,6 +43,9 @@ import {
   X,
   Eye,
   EyeOff,
+  Database,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -123,8 +127,20 @@ export const SuperAdminPage: React.FC = () => {
   const [testTemplate, setTestTemplate] = useState<'comeback' | 'birthday' | 'review'>('comeback');
   const [isSendingTest, setIsSendingTest] = useState(false);
 
-  // ================= TAB 5: SYSTEM STATE =================
+  // ================= TAB 5: SYSTEM & DATABASE STATE =================
   const [newPasscode, setNewPasscode] = useState('');
+  const [liveOrders, setLiveOrders] = useState<Order[]>([]);
+  const [dbHealth, setDbHealth] = useState<{
+    configured: boolean;
+    connected: boolean;
+    cafeExists: boolean;
+    menuCount: number;
+    customerCount: number;
+    orderCount: number;
+    logCount: number;
+    error?: string;
+  } | null>(null);
+  const [isSeedingDb, setIsSeedingDb] = useState(false);
 
   // Load initial data
   const loadAllData = async () => {
@@ -148,14 +164,17 @@ export const SuperAdminPage: React.FC = () => {
 
     setWaConfig(db.getAutomationConfig(cafe.id));
     setTemplates(db.getOfferTemplates(cafe.id));
-    setWaLogs(db.getWhatsAppLogs(cafe.id));
 
-    const [items, custList] = await Promise.all([
+    const [items, custList, logs, health] = await Promise.all([
       db.getAllMenuItems(cafe.id),
       db.getAllCustomers(cafe.id),
+      db.getWhatsAppLogs(cafe.id),
+      db.getDatabaseHealth(cafe.id),
     ]);
     setMenuItems(items);
     setCustomers(custList);
+    setWaLogs(logs);
+    setDbHealth(health);
     if (custList.length > 0 && !testCustomerId) {
       setTestCustomerId(custList.find(c => c.marketing_consent)?.id || custList[0].id);
     }
@@ -172,6 +191,11 @@ export const SuperAdminPage: React.FC = () => {
 
   useEffect(() => {
     loadAllData();
+    if (!cafe) return;
+    const unsub = db.subscribeToOrders(cafe.id, orders => {
+      setLiveOrders(orders);
+    });
+    return () => unsub();
   }, [cafe?.id]);
 
   // Logo Upload Handler
@@ -382,7 +406,7 @@ export const SuperAdminPage: React.FC = () => {
       if (res.total_dispatched > 0) {
         confetti({ particleCount: 80, spread: 60 });
       }
-      setWaLogs(db.getWhatsAppLogs(cafe.id));
+      setWaLogs(await db.getWhatsAppLogs(cafe.id));
       showToast(
         `Daily Automation Run Complete: ${res.comeback_offers_sent} Comeback, ${res.birthday_offers_sent} Birthday, ${res.review_requests_sent} Review requests sent!`
       );
@@ -404,7 +428,7 @@ export const SuperAdminPage: React.FC = () => {
           instagram_url: instagramUrl || cafe.instagram_url || '',
         },
       });
-      setWaLogs(db.getWhatsAppLogs(cafe.id));
+      setWaLogs(await db.getWhatsAppLogs(cafe.id));
       if (res.success) {
         showToast(`WhatsApp sent (${res.simulated ? 'Simulated' : 'Twilio Live'})! Code: ${res.code || 'N/A'}`);
       } else {
@@ -415,8 +439,9 @@ export const SuperAdminPage: React.FC = () => {
     }
   };
 
-  const handleExportBackup = () => {
-    const json = db.exportFullStoreJson();
+  const handleExportBackup = async () => {
+    if (!cafe) return;
+    const json = await db.exportFullStoreJson(cafe.id);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -425,6 +450,23 @@ export const SuperAdminPage: React.FC = () => {
     a.click();
     URL.revokeObjectURL(url);
     showToast('Full store JSON backup downloaded!');
+  };
+
+  const handleSeedDatabase = async () => {
+    if (!cafe) return;
+    setIsSeedingDb(true);
+    try {
+      const res = await db.seedSupabaseDatabase(cafe.id);
+      if (res.success) {
+        await refreshCafe();
+        await loadAllData();
+        showToast('Synced Globe Bakers cafe profile & 117 menu items into Supabase database!');
+      } else {
+        showToast(`Database seed error: ${res.error}`);
+      }
+    } finally {
+      setIsSeedingDb(false);
+    }
   };
 
   const handleLogout = () => {
@@ -493,6 +535,32 @@ export const SuperAdminPage: React.FC = () => {
           <div className="p-4 rounded-2xl bg-[#D4A13E] text-[#0F281E] font-extrabold text-xs sm:text-sm flex items-center gap-2.5 shadow-float animate-in fade-in slide-in-from-top-2">
             <CheckCircle2 className="w-5 h-5 shrink-0" />
             <span>{toast}</span>
+          </div>
+        )}
+
+        {/* Database Multi-Device Status Alert */}
+        {!isSupabase && (
+          <div className="p-4 rounded-2xl bg-amber-950/70 border border-amber-500/60 text-amber-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-amber-300">
+                  Cross-Device Database Not Connected Yet
+                </p>
+                <p className="text-amber-100/80 mt-0.5 leading-relaxed">
+                  Currently running in single-session memory (no localStorage). To receive orders across different phones, Owner &amp; Super Admin devices, add{' '}
+                  <code className="bg-black/40 px-1.5 py-0.5 rounded">VITE_SUPABASE_URL</code> and{' '}
+                  <code className="bg-black/40 px-1.5 py-0.5 rounded">VITE_SUPABASE_ANON_KEY</code> in Vercel / <code>.env</code> and run{' '}
+                  <code className="bg-black/40 px-1.5 py-0.5 rounded">supabase/schema.sql</code>.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setActiveTab('system')}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 text-stone-950 font-extrabold text-xs shrink-0 cursor-pointer"
+            >
+              Database Setup
+            </button>
           </div>
         )}
 
@@ -1170,8 +1238,8 @@ export const SuperAdminPage: React.FC = () => {
                 </h3>
                 {waLogs.length > 0 && (
                   <button
-                    onClick={() => {
-                      if (cafe) db.clearWhatsAppLogs(cafe.id);
+                    onClick={async () => {
+                      if (cafe) await db.clearWhatsAppLogs(cafe.id);
                       setWaLogs([]);
                     }}
                     className="text-xs text-stone-400 hover:text-white underline cursor-pointer"
@@ -1210,61 +1278,130 @@ export const SuperAdminPage: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAB 5: SECURITY & DATA BACKUP ================= */}
+        {/* ================= TAB 5: SECURITY, DATABASE & BACKUP ================= */}
         {activeTab === 'system' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-6">
+            {/* Cross-Device Database Health & Sync */}
             <div className="bg-[#173A2C] rounded-3xl p-6 border border-[#D4A13E]/50 space-y-4">
-              <h2 className="text-lg font-serif font-bold text-[#D4A13E]">Super Admin Passcode</h2>
-              <p className="text-xs text-[#FAF4E6]/75">
-                Current passcode protects `/super-admin`. Default is <code className="text-[#D4A13E]">1969</code>.
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  value={newPasscode}
-                  onChange={e => setNewPasscode(e.target.value)}
-                  placeholder="Enter new 4+ digit passcode"
-                  className="flex-1 px-3.5 py-2.5 bg-[#0F281E] border border-[#D4A13E]/40 rounded-xl text-sm text-[#FAF4E6]"
-                />
-                <button
-                  onClick={() => {
-                    if (newPasscode.trim().length < 4) {
-                      showToast('Passcode must be at least 4 characters.');
-                      return;
-                    }
-                    db.setSuperAdminPasscode(newPasscode);
-                    setNewPasscode('');
-                    showToast('Super Admin passcode updated!');
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-[#D4A13E] text-[#0F281E] font-extrabold text-xs cursor-pointer"
-                >
-                  Update
-                </button>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <Database className="w-5 h-5 text-[#D4A13E]" />
+                  <div>
+                    <h2 className="text-lg font-serif font-bold text-[#D4A13E]">
+                      Cross-Device Database Sync (Supabase PostgreSQL)
+                    </h2>
+                    <p className="text-xs text-[#FAF4E6]/75">
+                      Zero localStorage persistence — all customer orders, stamps, menu items &amp; logs live on your database.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={loadAllData}
+                    className="px-3 py-2 rounded-xl bg-[#0F281E] border border-[#D4A13E]/40 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#D4A13E]" />
+                    <span>Check Status</span>
+                  </button>
+                  {isSupabase && (
+                    <button
+                      onClick={handleSeedDatabase}
+                      disabled={isSeedingDb}
+                      className="px-4 py-2 rounded-xl bg-[#D4A13E] text-[#0F281E] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{isSeedingDb ? 'Syncing...' : 'Sync 117 Globe Items to DB'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="p-3 rounded-2xl bg-[#0F281E] border border-white/10">
+                  <span className="text-[10px] text-[#D4A13E] uppercase font-bold block">Status</span>
+                  <span className={`text-sm font-extrabold ${dbHealth?.connected ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {dbHealth?.connected ? 'Connected ✓' : dbHealth?.configured ? 'Connection Error' : 'Not Configured'}
+                  </span>
+                </div>
+                <div className="p-3 rounded-2xl bg-[#0F281E] border border-white/10">
+                  <span className="text-[10px] text-[#D4A13E] uppercase font-bold block">Menu Items</span>
+                  <span className="text-lg font-black text-white">{dbHealth?.connected ? dbHealth.menuCount : menuItems.length}</span>
+                </div>
+                <div className="p-3 rounded-2xl bg-[#0F281E] border border-white/10">
+                  <span className="text-[10px] text-[#D4A13E] uppercase font-bold block">Customers</span>
+                  <span className="text-lg font-black text-white">{dbHealth?.connected ? dbHealth.customerCount : customers.length}</span>
+                </div>
+                <div className="p-3 rounded-2xl bg-[#0F281E] border border-white/10">
+                  <span className="text-[10px] text-[#D4A13E] uppercase font-bold block">Live Orders</span>
+                  <span className="text-lg font-black text-white">{dbHealth?.connected ? dbHealth.orderCount : liveOrders.length}</span>
+                </div>
+                <div className="p-3 rounded-2xl bg-[#0F281E] border border-white/10">
+                  <span className="text-[10px] text-[#D4A13E] uppercase font-bold block">WA Logs</span>
+                  <span className="text-lg font-black text-white">{dbHealth?.connected ? dbHealth.logCount : waLogs.length}</span>
+                </div>
+              </div>
+
+              {dbHealth?.error && (
+                <div className="p-3 rounded-xl bg-red-950/60 border border-red-700/60 text-xs text-red-200">
+                  {dbHealth.error}
+                </div>
+              )}
             </div>
 
-            <div className="bg-[#173A2C] rounded-3xl p-6 border border-[#D4A13E]/50 space-y-4">
-              <h2 className="text-lg font-serif font-bold text-[#D4A13E]">Backup &amp; Reset</h2>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  onClick={handleExportBackup}
-                  className="px-4 py-2.5 rounded-xl bg-[#D4A13E] text-[#0F281E] font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Export Full JSON Backup</span>
-                </button>
-                <button
-                  onClick={() => {
-                    db.resetDemoData();
-                    loadAllData();
-                    refreshCafe();
-                    showToast('Demo store reset to Globe Bakers & Cafe BKT defaults!');
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-red-950/70 hover:bg-red-900 border border-red-700/60 text-red-200 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Reset to Globe Defaults</span>
-                </button>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="bg-[#173A2C] rounded-3xl p-6 border border-[#D4A13E]/50 space-y-4">
+                <h2 className="text-lg font-serif font-bold text-[#D4A13E]">Super Admin Passcode</h2>
+                <p className="text-xs text-[#FAF4E6]/75">
+                  Current passcode protects `/super-admin` across all devices. Default is <code className="text-[#D4A13E]">1969</code>.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={newPasscode}
+                    onChange={e => setNewPasscode(e.target.value)}
+                    placeholder="Enter new 4+ digit passcode"
+                    className="flex-1 px-3.5 py-2.5 bg-[#0F281E] border border-[#D4A13E]/40 rounded-xl text-sm text-[#FAF4E6]"
+                  />
+                  <button
+                    onClick={async () => {
+                      if (newPasscode.trim().length < 4) {
+                        showToast('Passcode must be at least 4 characters.');
+                        return;
+                      }
+                      if (cafe) await db.setSuperAdminPasscode(newPasscode, cafe.id);
+                      setNewPasscode('');
+                      showToast('Super Admin passcode updated in database!');
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#D4A13E] text-[#0F281E] font-extrabold text-xs cursor-pointer"
+                  >
+                    Update
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-[#173A2C] rounded-3xl p-6 border border-[#D4A13E]/50 space-y-4">
+                <h2 className="text-lg font-serif font-bold text-[#D4A13E]">Backup &amp; Reset</h2>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    onClick={handleExportBackup}
+                    className="px-4 py-2.5 rounded-xl bg-[#D4A13E] text-[#0F281E] font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Export Full JSON Backup</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      db.resetDemoData();
+                      loadAllData();
+                      refreshCafe();
+                      showToast('In-memory preview reset to Globe Bakers & Cafe BKT defaults!');
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-red-950/70 hover:bg-red-900 border border-red-700/60 text-red-200 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Reset In-Memory Data</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

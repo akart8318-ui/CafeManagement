@@ -44,7 +44,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const checkSession = async () => {
       try {
         // Restore Super Admin session
-        const storedSA = localStorage.getItem(SUPER_ADMIN_STORAGE_KEY);
+        const storedSA = sessionStorage.getItem(SUPER_ADMIN_STORAGE_KEY);
         if (storedSA) {
           setSuperAdminUser(JSON.parse(storedSA));
         }
@@ -62,7 +62,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           }
         }
 
-        const stored = localStorage.getItem(OWNER_STORAGE_KEY);
+        const stored = sessionStorage.getItem(OWNER_STORAGE_KEY);
         if (stored) {
           const parsed = JSON.parse(stored);
           setOwnerUser(parsed);
@@ -113,7 +113,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           name: data.user.user_metadata?.full_name || 'Globe Cafe Owner',
         };
         setOwnerUser(userObj);
-        localStorage.setItem(OWNER_STORAGE_KEY, JSON.stringify(userObj));
+        sessionStorage.setItem(OWNER_STORAGE_KEY, JSON.stringify(userObj));
         return { success: true };
       }
     }
@@ -124,7 +124,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       name: cleanEmail.split('@')[0].replace(/[._]/g, ' '),
     };
     setOwnerUser(userObj);
-    localStorage.setItem(OWNER_STORAGE_KEY, JSON.stringify(userObj));
+    sessionStorage.setItem(OWNER_STORAGE_KEY, JSON.stringify(userObj));
     return { success: true };
   };
 
@@ -135,7 +135,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       name: 'Globe Cafe Owner (BKT)',
     };
     setOwnerUser(demoOwner);
-    localStorage.setItem(OWNER_STORAGE_KEY, JSON.stringify(demoOwner));
+    sessionStorage.setItem(OWNER_STORAGE_KEY, JSON.stringify(demoOwner));
   };
 
   const logout = async () => {
@@ -143,7 +143,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       await supabase.auth.signOut();
     }
     setOwnerUser(null);
-    localStorage.removeItem(OWNER_STORAGE_KEY);
+    sessionStorage.removeItem(OWNER_STORAGE_KEY);
   };
 
   // Super Admin Auth
@@ -152,12 +152,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     passcode: string
   ): Promise<{ success: boolean; error?: string }> => {
     const cleanEmail = email.trim().toLowerCase() || 'superadmin@globebakers.in';
-    const expectedPin = db.getSuperAdminPasscode();
+    const expectedPin = await db.fetchSuperAdminPasscode();
 
     if (passcode.trim() !== expectedPin) {
       return {
         success: false,
-        error: `Invalid Super Admin passcode (Default is ${expectedPin}).`,
+        error: 'Invalid Super Admin passcode.',
       };
     }
 
@@ -167,7 +167,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       name: 'Super Admin • Globe Bakers & Cafe',
     };
     setSuperAdminUser(saUser);
-    localStorage.setItem(SUPER_ADMIN_STORAGE_KEY, JSON.stringify(saUser));
+    sessionStorage.setItem(SUPER_ADMIN_STORAGE_KEY, JSON.stringify(saUser));
     return { success: true };
   };
 
@@ -178,12 +178,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       name: 'Super Admin • Globe Bakers & Cafe',
     };
     setSuperAdminUser(saUser);
-    localStorage.setItem(SUPER_ADMIN_STORAGE_KEY, JSON.stringify(saUser));
+    sessionStorage.setItem(SUPER_ADMIN_STORAGE_KEY, JSON.stringify(saUser));
   };
 
   const logoutSuperAdmin = () => {
     setSuperAdminUser(null);
-    localStorage.removeItem(SUPER_ADMIN_STORAGE_KEY);
+    sessionStorage.removeItem(SUPER_ADMIN_STORAGE_KEY);
   };
 
   return (

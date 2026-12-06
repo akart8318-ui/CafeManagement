@@ -1,6 +1,6 @@
 import React from 'react';
 import { useCafe } from '../context/CafeContext';
-import { Coffee, MapPin, Sparkles, Instagram, Shield } from 'lucide-react';
+import { Coffee, MapPin, Sparkles, Instagram } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { GLOBE_INSTAGRAM_URL } from '../lib/mockData';
 
@@ -9,7 +9,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ showTableBadge = true }) => {
-  const { cafe, tableNumber, deviceCustomer, isSupabase } = useCafe();
+  const { cafe, tableNumber, deviceCustomer } = useCafe();
   const instagramUrl = cafe?.instagram_url || GLOBE_INSTAGRAM_URL;
 
   return (
@@ -41,7 +41,7 @@ export const Header: React.FC<HeaderProps> = ({ showTableBadge = true }) => {
           </div>
         </Link>
 
-        {/* Right Badges & Instagram */}
+        {/* Right Customer Badges & Instagram */}
         <div className="flex items-center gap-1.5 shrink-0">
           <a
             href={instagramUrl}
@@ -70,33 +70,6 @@ export const Header: React.FC<HeaderProps> = ({ showTableBadge = true }) => {
               <span className="truncate max-w-[68px]">{deviceCustomer.name.split(' ')[0]}</span>
             </Link>
           )}
-        </div>
-      </div>
-
-      {/* Heritage & Quick Portals Sub-bar */}
-      <div className="bg-[#0F281E] border-t border-white/10 px-4 py-1 flex items-center justify-between text-[10px] text-[#FAF4E6]/80 font-medium">
-        <div className="max-w-md mx-auto w-full flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isSupabase ? 'bg-emerald-400 animate-pulse' : 'bg-[#D4A13E]'
-              }`}
-            />
-            <span>{isSupabase ? 'Live Kitchen Connected' : 'Globe Express Table Ordering'}</span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <Link to="/owner/dashboard" className="text-[#FAF4E6]/75 hover:text-[#D4A13E] underline">
-              Owner
-            </Link>
-            <span className="text-white/30">•</span>
-            <Link
-              to="/super-admin"
-              className="text-[#D4A13E] hover:underline inline-flex items-center gap-0.5 font-bold"
-            >
-              <Shield className="w-2.5 h-2.5" />
-              <span>Admin</span>
-            </Link>
-          </div>
         </div>
       </div>
     </header>

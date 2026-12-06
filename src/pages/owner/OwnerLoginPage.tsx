@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useCafe } from '../../context/CafeContext';
-import { Coffee, Mail, Lock, Sparkles, ArrowRight, Shield } from 'lucide-react';
+import { Coffee, Mail, Lock, Sparkles, ArrowRight } from 'lucide-react';
 
 export const OwnerLoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -142,21 +142,14 @@ export const OwnerLoginPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Navigation links */}
-        <div className="flex items-center justify-between text-xs px-1">
+        {/* Navigation link back to customer ordering only */}
+        <div className="text-center text-xs px-1">
           <Link
-            to="/order?table=4"
-            className="text-[#FAF4E6]/75 hover:text-[#D4A13E] underline inline-flex items-center gap-1"
+            to="/order?table=1"
+            className="text-[#FAF4E6]/75 hover:text-[#D4A13E] underline inline-flex items-center gap-1.5"
           >
             <Coffee className="w-3.5 h-3.5" />
-            <span>Customer Menu</span>
-          </Link>
-          <Link
-            to="/super-admin"
-            className="text-[#D4A13E] hover:underline inline-flex items-center gap-1 font-bold"
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span>Super Admin Portal</span>
+            <span>Open Customer Menu</span>
           </Link>
         </div>
       </div>

@@ -25,6 +25,10 @@ create table if not exists cafes (
   table_count integer not null default 12,
   wifi_ssid text default 'GlobeCafe_BKT',
   wifi_password text default 'since1969',
+  automation_config jsonb not null default '{}'::jsonb,
+  offer_templates jsonb not null default '{}'::jsonb,
+  super_admin_pin text not null default '1969',
+  last_autosweep_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -118,6 +122,21 @@ create table if not exists offers (
   returned_at timestamptz
 );
 
+-- 9. WHATSAPP AUTOMATION LOGS TABLE
+create table if not exists whatsapp_logs (
+  id uuid primary key default gen_random_uuid(),
+  cafe_id uuid not null references cafes(id) on delete cascade,
+  customer_id text,
+  customer_name text not null,
+  whatsapp_number text not null,
+  template_name text not null,
+  message text not null,
+  provider text not null default 'Supabase Edge',
+  status text not null default 'sent',
+  message_id text,
+  created_at timestamptz not null default now()
+);
+
 -- ==============================================================================
 -- INDEXES FOR FAST QUERY PERFORMANCE
 -- ==============================================================================
@@ -128,9 +147,10 @@ create index if not exists idx_orders_cafe_status on orders(cafe_id, status, cre
 create index if not exists idx_stamps_customer on stamps(customer_id, created_at desc);
 create index if not exists idx_rewards_customer on rewards(customer_id, status);
 create index if not exists idx_offers_customer on offers(customer_id, sent_at desc);
+create index if not exists idx_whatsapp_logs_cafe on whatsapp_logs(cafe_id, created_at desc);
 
 -- ==============================================================================
--- ROW LEVEL SECURITY (RLS)
+-- ROW LEVEL SECURITY (RLS) - MULTI-DEVICE ACCESS POLICIES
 -- ==============================================================================
 alter table cafes enable row level security;
 alter table customers enable row level security;
@@ -140,31 +160,43 @@ alter table stamps enable row level security;
 alter table rewards enable row level security;
 alter table reviews enable row level security;
 alter table offers enable row level security;
+alter table whatsapp_logs enable row level security;
 
--- Public customer policies (tables can be accessed anonymously for ordering & loyalty)
-create policy "Allow public read of cafes" on cafes for select using (true);
-create policy "Allow public read of menu items" on menu_items for select using (is_available = true);
+-- Drop older restrictive policies safely before creating unified policies
+drop policy if exists "Allow public read of cafes" on cafes;
+drop policy if exists "Allow public read of menu items" on menu_items;
+drop policy if exists "Allow public upsert customers" on customers;
+drop policy if exists "Allow public insert orders" on orders;
+drop policy if exists "Allow public select orders" on orders;
+drop policy if exists "Allow public select stamps" on stamps;
+drop policy if exists "Allow public select rewards" on rewards;
+drop policy if exists "Allow public upsert reviews" on reviews;
+drop policy if exists "Allow authenticated owners full access to cafes" on cafes;
+drop policy if exists "Allow authenticated owners full access to menu_items" on menu_items;
+drop policy if exists "Allow authenticated owners full access to customers" on customers;
+drop policy if exists "Allow authenticated owners full access to orders" on orders;
+drop policy if exists "Allow authenticated owners full access to stamps" on stamps;
+drop policy if exists "Allow authenticated owners full access to rewards" on rewards;
+drop policy if exists "Allow authenticated owners full access to offers" on offers;
 
--- Customers can view/insert their own profile by whatsapp / id
-create policy "Allow public upsert customers" on customers for all using (true) with check (true);
+-- Multi-device access policies for customer ordering, owner board & super admin
+create policy "Multi-device cafes access" on cafes for all using (true) with check (true);
+create policy "Multi-device menu_items access" on menu_items for all using (true) with check (true);
+create policy "Multi-device customers access" on customers for all using (true) with check (true);
+create policy "Multi-device orders access" on orders for all using (true) with check (true);
+create policy "Multi-device stamps access" on stamps for all using (true) with check (true);
+create policy "Multi-device rewards access" on rewards for all using (true) with check (true);
+create policy "Multi-device reviews access" on reviews for all using (true) with check (true);
+create policy "Multi-device offers access" on offers for all using (true) with check (true);
+create policy "Multi-device whatsapp_logs access" on whatsapp_logs for all using (true) with check (true);
 
--- Customers can create and view orders for their cafe & table
-create policy "Allow public insert orders" on orders for insert with check (true);
-create policy "Allow public select orders" on orders for select using (true);
-
--- Customers can view their stamps and rewards
-create policy "Allow public select stamps" on stamps for select using (true);
-create policy "Allow public select rewards" on rewards for select using (true);
-create policy "Allow public upsert reviews" on reviews for all using (true) with check (true);
-
--- Authenticated Owner policies (full access)
-create policy "Allow authenticated owners full access to cafes" on cafes for all to authenticated using (true);
-create policy "Allow authenticated owners full access to menu_items" on menu_items for all to authenticated using (true);
-create policy "Allow authenticated owners full access to customers" on customers for all to authenticated using (true);
-create policy "Allow authenticated owners full access to orders" on orders for all to authenticated using (true);
-create policy "Allow authenticated owners full access to stamps" on stamps for all to authenticated using (true);
-create policy "Allow authenticated owners full access to rewards" on rewards for all to authenticated using (true);
-create policy "Allow authenticated owners full access to offers" on offers for all to authenticated using (true);
+-- Enable Realtime replication across devices
+do $$
+begin
+  alter publication supabase_realtime add table cafes, menu_items, customers, orders, stamps, rewards, offers, whatsapp_logs;
+exception
+  when others then null;
+end $$;
 
 -- ==============================================================================
 -- BUSINESS LOGIC FUNCTIONS

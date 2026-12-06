@@ -13,7 +13,6 @@ import {
   Clock,
   CheckCircle2,
   Gift,
-  RefreshCw,
   ShoppingBag,
   ExternalLink,
   Star,
@@ -32,7 +31,6 @@ export const CardPage: React.FC = () => {
   const [stamps, setStamps] = useState<Stamp[]>([]);
   const [activeRewards, setActiveRewards] = useState<Reward[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isSimulatingBarista, setIsSimulatingBarista] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [reviewClicked, setReviewClicked] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -142,61 +140,6 @@ export const CardPage: React.FC = () => {
     }
   };
 
-  const handleSimulateBaristaComplete = async () => {
-    if (!order) return;
-    setIsSimulatingBarista(true);
-    setStatusMessage(null);
-
-    try {
-      const result = await db.completeOrder(order.id);
-      if (result.success) {
-        const updated = await db.getOrderById(order.id);
-        if (updated) setOrder(updated);
-
-        await loadData();
-
-        if (result.stamp_awarded) {
-          setStatusMessage('☕ Order completed! 1 stamp added to your Globe Club card.');
-        }
-
-        if (result.reward_created) {
-          confetti({
-            particleCount: 120,
-            spread: 90,
-            origin: { y: 0.5 },
-          });
-          setStatusMessage(`🎉 Target reached! Free coffee reward created: ${result.reward_created}`);
-        }
-      }
-    } catch (err) {
-      console.error('Simulate order error:', err);
-    } finally {
-      setIsSimulatingBarista(false);
-    }
-  };
-
-  const handleSimulateSingleStamp = async () => {
-    if (!cafe || !deviceCustomer) return;
-    try {
-      const tempOrder = await db.createOrder({
-        cafe_id: cafe.id,
-        customer_id: deviceCustomer.id,
-        table_number: tableNumber,
-        items: [{ id: 'm0000000-0000-0000-0000-000000000022', name: 'Cold Coffee', price: 70, quantity: 1, earns_stamp: true }],
-        amount: 70,
-        payment_status: 'paid',
-        payment_method: 'upi',
-      });
-      const res = await db.completeOrder(tempOrder.id);
-      await loadData();
-      if (res.reward_created) {
-        confetti({ particleCount: 100, spread: 80 });
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   const isPaymentDone =
     order?.payment_status === 'paid' || order?.status === 'completed' || paidParam === '1';
   const instagramUrl = cafe?.instagram_url || GLOBE_INSTAGRAM_URL;
@@ -243,7 +186,6 @@ export const CardPage: React.FC = () => {
                 cafe={cafe}
                 customer={deviceCustomer}
                 stamps={stamps}
-                onSimulateStamp={handleSimulateSingleStamp}
               />
             )}
 
@@ -378,26 +320,6 @@ export const CardPage: React.FC = () => {
                       </>
                     )}
                   </button>
-                )}
-
-                {/* Barista Simulation Helper */}
-                {order.status !== 'completed' && (
-                  <div className="pt-2 border-t border-stone-100">
-                    <button
-                      onClick={handleSimulateBaristaComplete}
-                      disabled={isSimulatingBarista}
-                      className="w-full py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      {isSimulatingBarista ? (
-                        <div className="w-4 h-4 border-2 border-stone-600 border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 text-stone-600" />
-                          <span>Barista View: Mark Order Completed (Awards Stamp)</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
                 )}
               </div>
             )}

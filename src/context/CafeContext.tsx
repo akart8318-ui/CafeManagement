@@ -53,14 +53,15 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         applyAccentColour(cafeData.accent_colour, cafeData.gold_colour || '#D4A13E');
       }
 
-      const storedCust = localStorage.getItem(`cafeloop_customer_${cafeData.id}`);
-      if (storedCust) {
+      const storedCustId = sessionStorage.getItem(`globe_customer_id_${cafeData.id}`);
+      if (storedCustId) {
         try {
-          const parsed = JSON.parse(storedCust);
-          const fresh = await db.getCustomerById(parsed.id);
-          setDeviceCustomerState(fresh || parsed);
+          const fresh = await db.getCustomerById(storedCustId);
+          if (fresh) {
+            setDeviceCustomerState(fresh);
+          }
         } catch (e) {
-          console.warn('Failed parsing stored customer', e);
+          console.warn('Failed loading session customer', e);
         }
       }
 
@@ -101,14 +102,14 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const saveDeviceCustomer = (customer: Customer) => {
     setDeviceCustomerState(customer);
     if (cafe) {
-      localStorage.setItem(`cafeloop_customer_${cafe.id}`, JSON.stringify(customer));
+      sessionStorage.setItem(`globe_customer_id_${cafe.id}`, customer.id);
     }
   };
 
   const clearDeviceCustomer = () => {
     setDeviceCustomerState(null);
     if (cafe) {
-      localStorage.removeItem(`cafeloop_customer_${cafe.id}`);
+      sessionStorage.removeItem(`globe_customer_id_${cafe.id}`);
     }
   };
 
