@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured, ensureSupabaseInitialized } from './supabase';
+import { idbGet, idbSet } from './idb';
 import {
   Cafe,
   MenuItem,
@@ -72,8 +73,11 @@ interface LocalStore {
   whatsappLogs: WhatsAppLog[];
 }
 
-// Runtime in-memory store (used only when Supabase env vars are not set — NEVER stored in localStorage)
+// Persistent local IndexedDB store (used when Supabase env vars are not set — NEVER stored in localStorage)
+const STORE_IDB_KEY = 'globe_cafe_store_v1';
 let memoryStore: LocalStore | null = null;
+let idbHydrationPromise: Promise<void> | null = null;
+let idbHydrated = false;
 let cachedCafeConfig: {
   automation_config?: WhatsAppAutomationConfig;
   offer_templates?: OfferTemplates;
@@ -101,7 +105,48 @@ function loadLocalStore(): LocalStore {
   return memoryStore;
 }
 
-// Cross-tab in-memory sync channel (no localStorage used)
+async function ensureLocalStoreHydrated(): Promise<void> {
+  if (idbHydrated) return;
+  if (idbHydrationPromise) return idbHydrationPromise;
+
+  idbHydrationPromise = (async () => {
+    try {
+      const saved = await idbGet<LocalStore>(STORE_IDB_KEY);
+      if (saved && saved.cafe && Array.isArray(saved.menuItems) && Array.isArray(saved.orders)) {
+        memoryStore = saved;
+        idbHydrated = true;
+        notifyOrderListeners();
+        notifyCustomerListeners();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('cafeloop_store_update'));
+        }
+        return;
+      }
+    } catch {
+      // Fallback safely to initial store
+    }
+
+    if (!memoryStore) {
+      memoryStore = createInitialMemoryStore();
+    }
+    idbHydrated = true;
+    idbSet(STORE_IDB_KEY, memoryStore).catch(() => {});
+  })();
+
+  return idbHydrationPromise;
+}
+
+async function ensureDatabaseReady(): Promise<void> {
+  await ensureSupabaseInitialized();
+  if (!isSupabaseConfigured) {
+    await ensureLocalStoreHydrated();
+  }
+}
+
+// Kick off hydration cleanly on startup
+ensureLocalStoreHydrated().catch(() => {});
+
+// Cross-tab in-memory + IndexedDB sync channel (no localStorage used)
 const syncChannel: BroadcastChannel | null =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('globe_cafe_sync') : null;
 
@@ -126,6 +171,8 @@ function notifyCustomerListeners() {
 
 function saveLocalStore(store: LocalStore, broadcast: boolean = true) {
   memoryStore = store;
+  idbHydrated = true;
+  idbSet(STORE_IDB_KEY, store).catch(() => {});
   window.dispatchEvent(new Event('cafeloop_store_update'));
   notifyCustomerListeners();
   if (broadcast && syncChannel) {
@@ -141,6 +188,8 @@ if (syncChannel) {
   syncChannel.onmessage = event => {
     if (event.data?.type === 'SYNC_STORE' && event.data.store) {
       memoryStore = event.data.store;
+      idbHydrated = true;
+      idbSet(STORE_IDB_KEY, event.data.store).catch(() => {});
       notifyOrderListeners();
       notifyCustomerListeners();
       window.dispatchEvent(new Event('cafeloop_store_update'));
@@ -164,6 +213,7 @@ export const db = {
     logCount: number;
     error?: string;
   }> {
+    await ensureDatabaseReady();
     if (!isSupabaseConfigured || !supabase) {
       return {
         configured: false,
@@ -274,13 +324,27 @@ export const db = {
 
   // ================= CAFE =================
   async getCafe(cafeId: string = DEMO_CAFE_ID): Promise<Cafe> {
-    await ensureSupabaseInitialized();
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('cafes')
         .select('*')
         .eq('id', cafeId)
         .maybeSingle();
+
+      // Auto-seed Globe cafe + 117 menu items if Supabase schema exists but row isn't inserted yet
+      if (!error && !data) {
+        const seedRes = await this.seedSupabaseDatabase(cafeId);
+        if (seedRes.success) {
+          const retry = await supabase
+            .from('cafes')
+            .select('*')
+            .eq('id', cafeId)
+            .maybeSingle();
+          data = retry.data;
+          error = retry.error;
+        }
+      }
 
       if (!error && data) {
         const cafeRow = data as Cafe;
@@ -299,13 +363,28 @@ export const db = {
   },
 
   async updateCafe(cafeId: string, updates: Partial<Cafe>): Promise<Cafe> {
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('cafes')
         .update(updates)
         .eq('id', cafeId)
         .select()
-        .single();
+        .maybeSingle();
+
+      if (!error && !data) {
+        // Row may not have been seeded yet
+        await this.seedSupabaseDatabase(cafeId);
+        const retry = await supabase
+          .from('cafes')
+          .update(updates)
+          .eq('id', cafeId)
+          .select()
+          .maybeSingle();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (!error && data) {
         const cafeRow = data as Cafe;
         cachedCafeConfig = {
@@ -317,6 +396,10 @@ export const db = {
         window.dispatchEvent(new Event('cafeloop_store_update'));
         return cafeRow;
       }
+      if (error) {
+        console.error('Supabase updateCafe error:', error);
+        throw new Error(`Could not save settings to database: ${error.message}`);
+      }
     }
 
     const store = loadLocalStore();
@@ -327,6 +410,7 @@ export const db = {
 
   // ================= MENU ITEMS =================
   async getMenuItems(cafeId: string = DEMO_CAFE_ID): Promise<MenuItem[]> {
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('menu_items')
@@ -344,6 +428,7 @@ export const db = {
   },
 
   async getAllMenuItems(cafeId: string = DEMO_CAFE_ID): Promise<MenuItem[]> {
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('menu_items')
@@ -444,6 +529,7 @@ export const db = {
 
   // ================= CUSTOMERS =================
   async getCustomerById(customerId: string): Promise<Customer | null> {
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('customers')
@@ -467,7 +553,7 @@ export const db = {
       birthday_month?: number | null;
     }
   ): Promise<Customer> {
-    await ensureSupabaseInitialized();
+    await ensureDatabaseReady();
     const cleanNumber = customerData.whatsapp_number.trim();
 
     if (isSupabaseConfigured && supabase) {
@@ -565,6 +651,7 @@ export const db = {
   },
 
   async getAllCustomers(cafeId: string = DEMO_CAFE_ID): Promise<Customer[]> {
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('customers')
@@ -726,7 +813,7 @@ export const db = {
     payment_method?: PaymentMethod;
     notes?: string | null;
   }): Promise<Order> {
-    await ensureSupabaseInitialized();
+    await ensureDatabaseReady();
     const nowIso = new Date().toISOString();
     const orderData = {
       cafe_id: params.cafe_id,
@@ -802,6 +889,7 @@ export const db = {
     orderId: string,
     paymentMethod: PaymentMethod = 'upi'
   ): Promise<Order | null> {
+    await ensureDatabaseReady();
     const nowIso = new Date().toISOString();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
@@ -835,6 +923,7 @@ export const db = {
   },
 
   async getOrderById(orderId: string): Promise<Order | null> {
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('orders')
@@ -849,6 +938,7 @@ export const db = {
   },
 
   async getOrders(cafeId: string = DEMO_CAFE_ID): Promise<Order[]> {
+    await ensureDatabaseReady();
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('orders')
@@ -1280,91 +1370,128 @@ export const db = {
     console.log('[Review Logged]', { cafeId, customerId, time: new Date().toISOString() });
   },
 
-  // Live order subscription (Realtime + 4s cross-device polling fallback)
+  // Live order subscription (waits for DB/IDB readiness, then uses Supabase Realtime + 4s polling OR persistent IndexedDB + BroadcastChannel)
   subscribeToOrders(cafeId: string, callback: OrderListener): () => void {
-    if (isSupabaseConfigured && supabase) {
-      const channel = supabase
-        .channel(`public:orders:${cafeId}:${Math.random().toString(36).slice(2, 7)}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'orders', filter: `cafe_id=eq.${cafeId}` },
-          async () => {
-            const orders = await this.getOrders(cafeId);
-            callback(orders);
+    let active = true;
+    let innerCleanup: (() => void) | null = null;
+
+    ensureDatabaseReady().then(() => {
+      if (!active) return;
+
+      if (isSupabaseConfigured && supabase) {
+        const channel = supabase
+          .channel(`public:orders:${cafeId}:${Math.random().toString(36).slice(2, 7)}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'orders', filter: `cafe_id=eq.${cafeId}` },
+            async () => {
+              const orders = await this.getOrders(cafeId);
+              if (active) callback(orders);
+            }
+          )
+          .subscribe();
+
+        this.getOrders(cafeId).then(orders => {
+          if (active) callback(orders);
+        });
+        const pollInterval = setInterval(() => {
+          this.getOrders(cafeId).then(orders => {
+            if (active) callback(orders);
+          });
+        }, 4000);
+
+        innerCleanup = () => {
+          clearInterval(pollInterval);
+          if (supabase) {
+            supabase.removeChannel(channel);
           }
-        )
-        .subscribe();
+        };
+        return;
+      }
 
-      // Initial call + cross-device 4s poll fallback
-      this.getOrders(cafeId).then(callback);
-      const pollInterval = setInterval(() => {
-        this.getOrders(cafeId).then(callback);
-      }, 4000);
+      // IndexedDB + BroadcastChannel persistent subscription
+      orderListeners.add(callback);
+      const store = loadLocalStore();
+      callback([...store.orders].filter(o => o.cafe_id === cafeId));
 
-      return () => {
-        clearInterval(pollInterval);
-        if (supabase) {
-          supabase.removeChannel(channel);
-        }
+      const handleWindowUpdate = () => {
+        const current = loadLocalStore();
+        callback([...current.orders].filter(o => o.cafe_id === cafeId));
       };
-    }
+      window.addEventListener('cafeloop_store_update', handleWindowUpdate);
 
-    // In-memory subscription
-    orderListeners.add(callback);
-    const store = loadLocalStore();
-    callback([...store.orders].filter(o => o.cafe_id === cafeId));
-
-    const handleWindowUpdate = () => {
-      const current = loadLocalStore();
-      callback([...current.orders].filter(o => o.cafe_id === cafeId));
-    };
-    window.addEventListener('cafeloop_store_update', handleWindowUpdate);
+      innerCleanup = () => {
+        orderListeners.delete(callback);
+        window.removeEventListener('cafeloop_store_update', handleWindowUpdate);
+      };
+    });
 
     return () => {
-      orderListeners.delete(callback);
-      window.removeEventListener('cafeloop_store_update', handleWindowUpdate);
+      active = false;
+      if (innerCleanup) innerCleanup();
     };
   },
 
-  // Live customer subscription (Realtime + 5s polling in Supabase, BroadcastChannel in memory)
+  // Live customer subscription (waits for DB/IDB readiness, then Realtime + 5s polling OR IndexedDB + BroadcastChannel)
   subscribeToCustomers(cafeId: string, callback: CustomerListener): () => void {
-    if (isSupabaseConfigured && supabase) {
-      const channel = supabase
-        .channel(`public:customers:${cafeId}:${Math.random().toString(36).slice(2, 7)}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'customers', filter: `cafe_id=eq.${cafeId}` },
-          async () => {
-            const custs = await this.getAllCustomers(cafeId);
-            callback(custs);
+    let active = true;
+    let innerCleanup: (() => void) | null = null;
+
+    ensureDatabaseReady().then(() => {
+      if (!active) return;
+
+      if (isSupabaseConfigured && supabase) {
+        const channel = supabase
+          .channel(`public:customers:${cafeId}:${Math.random().toString(36).slice(2, 7)}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'customers', filter: `cafe_id=eq.${cafeId}` },
+            async () => {
+              const custs = await this.getAllCustomers(cafeId);
+              if (active) callback(custs);
+            }
+          )
+          .subscribe();
+
+        this.getAllCustomers(cafeId).then(custs => {
+          if (active) callback(custs);
+        });
+        const pollInterval = setInterval(() => {
+          this.getAllCustomers(cafeId).then(custs => {
+            if (active) callback(custs);
+          });
+        }, 5000);
+
+        innerCleanup = () => {
+          clearInterval(pollInterval);
+          if (supabase) {
+            supabase.removeChannel(channel);
           }
-        )
-        .subscribe();
+        };
+        return;
+      }
 
-      this.getAllCustomers(cafeId).then(callback);
-      const pollInterval = setInterval(() => {
-        this.getAllCustomers(cafeId).then(callback);
-      }, 5000);
+      customerListeners.add(callback);
+      this.getAllCustomers(cafeId).then(custs => {
+        if (active) callback(custs);
+      });
 
-      return () => {
-        clearInterval(pollInterval);
-        if (supabase) {
-          supabase.removeChannel(channel);
-        }
+      const handleWindowUpdate = () => {
+        this.getAllCustomers(cafeId).then(custs => {
+          if (active) callback(custs);
+        });
       };
-    }
+      window.addEventListener('cafeloop_store_update', handleWindowUpdate);
 
-    customerListeners.add(callback);
-    this.getAllCustomers(cafeId).then(callback);
-
-    const handleWindowUpdate = () => {
-      this.getAllCustomers(cafeId).then(callback);
-    };
-    window.addEventListener('cafeloop_store_update', handleWindowUpdate);
+      innerCleanup = () => {
+        customerListeners.delete(callback);
+        window.removeEventListener('cafeloop_store_update', handleWindowUpdate);
+      };
+    });
 
     return () => {
-      customerListeners.delete(callback);
-      window.removeEventListener('cafeloop_store_update', handleWindowUpdate);
+      active = false;
+      if (innerCleanup) innerCleanup();
     };
   },
 
@@ -2242,9 +2369,10 @@ export const db = {
     return JSON.stringify(store, null, 2);
   },
 
-  // Reset in-memory demo store
+  // Reset persistent local store
   resetDemoData(): void {
-    memoryStore = createInitialMemoryStore();
+    const fresh = createInitialMemoryStore();
+    saveLocalStore(fresh);
     notifyOrderListeners();
   },
 };
