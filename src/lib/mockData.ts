@@ -33,7 +33,7 @@ const item = (
   price: number,
   options: { half_price?: number; dietary?: 'veg' | 'non_veg'; earns_stamp?: boolean } = {}
 ): MenuItem => ({
-  id: `m0000000-0000-0000-0000-${String(idx).padStart(12, '0')}`,
+  id: `b0000000-0000-0000-0000-${String(idx).padStart(12, '0')}`,
   cafe_id: DEMO_CAFE_ID,
   name,
   category,
@@ -784,35 +784,35 @@ export const INITIAL_CUSTOMERS: Customer[] = [
 
 export const INITIAL_STAMPS: Stamp[] = [
   {
-    id: 's0000000-0000-0000-0000-000000000001',
+    id: 'e0000000-0000-0000-0000-000000000001',
     cafe_id: DEMO_CAFE_ID,
     customer_id: 'c0000000-0000-0000-0000-000000000001',
-    order_id: 'o0000000-0000-0000-0000-000000000001',
+    order_id: 'd0000000-0000-0000-0000-000000000001',
     created_at: new Date(now - 8 * day).toISOString(),
   },
   {
-    id: 's0000000-0000-0000-0000-000000000002',
+    id: 'e0000000-0000-0000-0000-000000000002',
     cafe_id: DEMO_CAFE_ID,
     customer_id: 'c0000000-0000-0000-0000-000000000001',
-    order_id: 'o0000000-0000-0000-0000-000000000002',
+    order_id: 'd0000000-0000-0000-0000-000000000002',
     created_at: new Date(now - 4 * day).toISOString(),
   },
   {
-    id: 's0000000-0000-0000-0000-000000000003',
+    id: 'e0000000-0000-0000-0000-000000000003',
     cafe_id: DEMO_CAFE_ID,
     customer_id: 'c0000000-0000-0000-0000-000000000001',
-    order_id: 'o0000000-0000-0000-0000-000000000003',
+    order_id: 'd0000000-0000-0000-0000-000000000003',
     created_at: new Date(now - 2 * hour).toISOString(),
   },
   {
-    id: 's0000000-0000-0000-0000-000000000004',
+    id: 'e0000000-0000-0000-0000-000000000004',
     cafe_id: DEMO_CAFE_ID,
     customer_id: 'c0000000-0000-0000-0000-000000000002',
     order_id: null,
     created_at: new Date(now - 12 * day).toISOString(),
   },
   {
-    id: 's0000000-0000-0000-0000-000000000005',
+    id: 'e0000000-0000-0000-0000-000000000005',
     cafe_id: DEMO_CAFE_ID,
     customer_id: 'c0000000-0000-0000-0000-000000000002',
     order_id: null,
@@ -822,7 +822,7 @@ export const INITIAL_STAMPS: Stamp[] = [
 
 export const INITIAL_REWARDS: Reward[] = [
   {
-    id: 'r0000000-0000-0000-0000-000000000001',
+    id: 'f0000000-0000-0000-0000-000000000001',
     cafe_id: DEMO_CAFE_ID,
     customer_id: 'c0000000-0000-0000-0000-000000000031',
     code: 'FREE-8492',
