@@ -9,8 +9,56 @@ import {
   ShieldCheck,
   ExternalLink,
   Receipt,
+  AlertTriangle,
+  QrCode,
 } from 'lucide-react';
 import { GLOBE_DEFAULT_UPI_ID } from '../lib/mockData';
+
+export type UpiAppScheme = 'upi' | 'gpay' | 'phonepe' | 'paytm';
+
+export function buildUpiPaymentUri(params: {
+  upiId?: string | null;
+  cafeName: string;
+  amount: number;
+  tableNumber: string;
+  orderRef?: string;
+  scheme?: UpiAppScheme;
+}): string {
+  const activeUpiId = (params.upiId || GLOBE_DEFAULT_UPI_ID).trim();
+  const safeAmount = Math.max(0, Number(params.amount || 0)).toFixed(2);
+  const txnNote = params.orderRef
+    ? `${params.cafeName} Order #${params.orderRef} T${params.tableNumber}`
+    : `${params.cafeName} Table ${params.tableNumber}`;
+
+  const query = `pa=${encodeURIComponent(activeUpiId)}&pn=${encodeURIComponent(
+    params.cafeName
+  )}&am=${safeAmount}&cu=INR&tn=${encodeURIComponent(txnNote)}`;
+
+  switch (params.scheme) {
+    case 'gpay':
+      return `tez://upi/pay?${query}`;
+    case 'phonepe':
+      return `phonepe://pay?${query}`;
+    case 'paytm':
+      return `paytmmp://pay?${query}`;
+    default:
+      return `upi://pay?${query}`;
+  }
+}
+
+export function launchUpiPaymentApp(uri: string): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const link = document.createElement('a');
+    link.href = uri;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch {
+    window.location.href = uri;
+  }
+}
 
 interface UpiPaymentModalProps {
   isOpen: boolean;
@@ -20,9 +68,10 @@ interface UpiPaymentModalProps {
   upiId?: string | null;
   tableNumber: string;
   orderRef?: string;
+  autoLaunched?: boolean;
   isSubmitting?: boolean;
   onClose: () => void;
-  onConfirmPaid: (paymentRef?: string) => Promise<void> | void;
+  onConfirmPaid: (paymentRef: string) => Promise<void> | void;
 }
 
 export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
@@ -33,6 +82,7 @@ export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
   upiId,
   tableNumber,
   orderRef,
+  autoLaunched = false,
   isSubmitting = false,
   onClose,
   onConfirmPaid,
@@ -40,16 +90,26 @@ export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [utrRef, setUtrRef] = useState('');
+  const [hasInitiatedPayment, setHasInitiatedPayment] = useState(autoLaunched);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const activeUpiId = (upiId || GLOBE_DEFAULT_UPI_ID).trim();
-  const safeAmount = Math.max(0, Number(amount || 0)).toFixed(2);
-  const txnNote = orderRef
-    ? `${cafeName} Order #${orderRef} T${tableNumber}`
-    : `${cafeName} Table ${tableNumber}`;
 
-  const upiUri = `upi://pay?pa=${encodeURIComponent(activeUpiId)}&pn=${encodeURIComponent(
-    cafeName
-  )}&am=${safeAmount}&cu=INR&tn=${encodeURIComponent(txnNote)}`;
+  const upiUri = buildUpiPaymentUri({
+    upiId: activeUpiId,
+    cafeName,
+    amount,
+    tableNumber,
+    orderRef,
+    scheme: 'upi',
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setUtrRef('');
+    setValidationError(null);
+    setHasInitiatedPayment(autoLaunched);
+  }, [isOpen, autoLaunched]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,6 +132,11 @@ export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
 
   if (!isOpen) return null;
 
+  const cleanUtr = utrRef.trim().replace(/\s+/g, '');
+  const isValidUtr =
+    /^[A-Za-z0-9]{8,26}$/.test(cleanUtr) && !/^(.)\1+$/.test(cleanUtr);
+  const canSubmit = hasInitiatedPayment && isValidUtr && !isSubmitting;
+
   const handleCopyUpi = async () => {
     try {
       await navigator.clipboard.writeText(activeUpiId);
@@ -80,6 +145,35 @@ export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
     } catch {
       // ignore clipboard restrictions
     }
+  };
+
+  const handleOpenApp = (scheme: UpiAppScheme) => {
+    setHasInitiatedPayment(true);
+    setValidationError(null);
+    const targetUri = buildUpiPaymentUri({
+      upiId: activeUpiId,
+      cafeName,
+      amount,
+      tableNumber,
+      orderRef,
+      scheme,
+    });
+    launchUpiPaymentApp(targetUri);
+  };
+
+  const handleVerifyAndConfirm = () => {
+    if (!hasInitiatedPayment) {
+      setValidationError('Please open a UPI app or scan the QR code to pay first.');
+      return;
+    }
+    if (!isValidUtr) {
+      setValidationError(
+        'Enter your valid UPI Transaction ID / 12-digit UTR from GPay, PhonePe or Paytm. Orders cannot be placed without payment.'
+      );
+      return;
+    }
+    setValidationError(null);
+    onConfirmPaid(cleanUtr.toUpperCase());
   };
 
   return (
@@ -99,10 +193,10 @@ export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
             </div>
             <div>
               <h3 className="font-serif font-bold text-base leading-tight text-[#FAF4E6]">
-                Online UPI Payment Gateway
+                Complete UPI Payment First
               </h3>
               <p className="text-[11px] text-[#D4A13E] font-semibold">
-                Table {tableNumber} {orderRef ? `• #${orderRef}` : ''} • Verified Merchant UPI
+                Table {tableNumber} {orderRef ? `• #${orderRef}` : ''} • Payment Required Before Order
               </p>
             </div>
           </div>
@@ -137,85 +231,149 @@ export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
             </div>
           </div>
 
-          {/* QR Code Card */}
-          <div className="bg-white rounded-2xl p-4 border border-[#D4A13E]/40 flex flex-col items-center text-center space-y-3 shadow-2xs">
-            <p className="text-xs font-bold text-[#173A2C]">
-              Scan with GPay, PhonePe, Paytm or any UPI App
-            </p>
-            {qrDataUrl ? (
-              <div className="p-2.5 rounded-2xl bg-white border-2 border-[#173A2C]/15 shadow-xs">
-                <img src={qrDataUrl} alt="Scan UPI QR Code" className="w-44 h-44" />
-              </div>
-            ) : (
-              <div className="w-44 h-44 rounded-2xl bg-stone-100 animate-pulse" />
-            )}
+          {/* Direct Payment App Launchers */}
+          <div className="bg-white rounded-2xl p-4 border border-[#D4A13E]/40 space-y-3 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-[#173A2C]">
+                Step 1: Pay using any UPI App or Scan QR
+              </p>
+              {hasInitiatedPayment && (
+                <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  App Opened ✓
+                </span>
+              )}
+            </div>
 
-            {/* UPI ID Copy Box */}
-            <div className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF4E6] border border-[#D4A13E]/40">
-              <div className="text-left min-w-0">
-                <span className="text-[10px] uppercase font-bold text-stone-500 block">
-                  UPI ID
-                </span>
-                <span className="text-xs font-mono font-extrabold text-[#173A2C] truncate block">
-                  {activeUpiId}
-                </span>
-              </div>
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={handleCopyUpi}
-                className="px-3 py-1.5 rounded-lg bg-[#173A2C] text-[#D4A13E] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                onClick={() => handleOpenApp('gpay')}
+                className="py-2.5 px-2 rounded-xl bg-[#FAF4E6] hover:bg-[#f2e8cf] border border-[#173A2C]/25 text-[#173A2C] font-extrabold text-xs cursor-pointer"
               >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copied!' : 'Copy'}</span>
+                GPay
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenApp('phonepe')}
+                className="py-2.5 px-2 rounded-xl bg-[#FAF4E6] hover:bg-[#f2e8cf] border border-[#173A2C]/25 text-[#173A2C] font-extrabold text-xs cursor-pointer"
+              >
+                PhonePe
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenApp('paytm')}
+                className="py-2.5 px-2 rounded-xl bg-[#FAF4E6] hover:bg-[#f2e8cf] border border-[#173A2C]/25 text-[#173A2C] font-extrabold text-xs cursor-pointer"
+              >
+                Paytm
               </button>
             </div>
 
-            {/* Direct Mobile UPI App Button */}
-            <a
-              href={upiUri}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#FAF4E6] hover:bg-[#f2e8cf] border border-[#173A2C]/25 text-[#173A2C] font-extrabold text-xs inline-flex items-center justify-center gap-2 transition-colors"
+            <button
+              type="button"
+              onClick={() => handleOpenApp('upi')}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#173A2C] hover:bg-[#0F281E] text-[#D4A13E] font-extrabold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <Smartphone className="w-4 h-4 text-[#173A2C]" />
-              <span>Pay Directly via UPI App</span>
-              <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-            </a>
+              <Smartphone className="w-4 h-4" />
+              <span>Open Any UPI Payment App</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+            </button>
+
+            <div className="pt-2 border-t border-stone-100 flex flex-col items-center text-center space-y-2.5">
+              {qrDataUrl ? (
+                <div className="p-2 rounded-2xl bg-white border-2 border-[#173A2C]/15 shadow-xs">
+                  <img src={qrDataUrl} alt="Scan UPI QR Code" className="w-40 h-40" />
+                </div>
+              ) : (
+                <div className="w-40 h-40 rounded-2xl bg-stone-100 animate-pulse" />
+              )}
+
+              {/* UPI ID Copy Box */}
+              <div className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF4E6] border border-[#D4A13E]/40">
+                <div className="text-left min-w-0">
+                  <span className="text-[10px] uppercase font-bold text-stone-500 block">
+                    UPI ID
+                  </span>
+                  <span className="text-xs font-mono font-extrabold text-[#173A2C] truncate block">
+                    {activeUpiId}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyUpi}
+                  className="px-3 py-1.5 rounded-lg bg-[#173A2C] text-[#D4A13E] text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copied ? 'Copied!' : 'Copy'}</span>
+                </button>
+              </div>
+
+              {!hasInitiatedPayment && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasInitiatedPayment(true);
+                    setValidationError(null);
+                  }}
+                  className="text-[11px] font-bold text-[#173A2C] underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-[#C48F2D]" />
+                  <span>I scanned the QR code from another phone</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Optional Transaction Reference / UTR */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#D4A13E]/40 space-y-1.5">
+          {/* Mandatory Transaction Reference / UTR */}
+          <div className="bg-white rounded-2xl p-3.5 border-2 border-[#D4A13E]/60 space-y-2">
             <label className="text-[11px] font-bold text-[#173A2C] flex items-center gap-1.5">
               <Receipt className="w-3.5 h-3.5 text-[#C48F2D]" />
-              <span>UPI Ref / Transaction ID (Optional)</span>
+              <span>
+                Step 2: Enter UPI Transaction ID / 12-Digit UTR <span className="text-red-600">*</span>
+              </span>
             </label>
             <input
               type="text"
               value={utrRef}
-              onChange={e => setUtrRef(e.target.value)}
-              placeholder="e.g. 432189765432 or last 4 digits"
-              className="w-full px-3.5 py-2 bg-[#FAF4E6]/60 border border-[#D4A13E]/40 rounded-xl text-xs font-mono text-[#173A2C] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4A13E]"
+              onChange={e => {
+                setUtrRef(e.target.value);
+                setValidationError(null);
+              }}
+              placeholder="e.g. 432189765432 (min 8 chars)"
+              className="w-full px-3.5 py-2.5 bg-[#FAF4E6]/60 border border-[#D4A13E]/50 rounded-xl text-xs font-mono text-[#173A2C] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4A13E]"
             />
-            <p className="text-[10px] text-stone-500">
-              Shown directly on Owner &amp; Super Admin screens for instant payment verification.
+            <p className="text-[10px] text-stone-600 leading-relaxed">
+              Without completing payment &amp; entering your UPI Transaction ID / UTR, the order will not be placed. It is sent directly to Owner &amp; Super Admin for confirmation.
             </p>
           </div>
+
+          {validationError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{validationError}</span>
+            </div>
+          )}
         </div>
 
         {/* Footer Confirm */}
         <div className="p-4 border-t border-[#D4A13E]/40 bg-white space-y-2">
           <button
             type="button"
-            disabled={isSubmitting}
-            onClick={() => onConfirmPaid(utrRef.trim() || undefined)}
-            className="w-full py-3.5 px-5 rounded-2xl bg-[#173A2C] hover:bg-[#0F281E] text-[#FAF4E6] font-extrabold text-sm shadow-soft flex items-center justify-center gap-2 border border-[#D4A13E] cursor-pointer disabled:opacity-60"
+            disabled={!canSubmit}
+            onClick={handleVerifyAndConfirm}
+            className={`w-full py-3.5 px-5 rounded-2xl font-extrabold text-sm shadow-soft flex items-center justify-center gap-2 border transition-all ${
+              canSubmit
+                ? 'bg-[#173A2C] hover:bg-[#0F281E] text-[#FAF4E6] border-[#D4A13E] cursor-pointer'
+                : 'bg-stone-200 text-stone-500 border-stone-300 cursor-not-allowed'
+            }`}
           >
             {isSubmitting ? (
               <div className="w-5 h-5 border-2 border-[#D4A13E] border-t-transparent rounded-full animate-spin" />
             ) : (
               <>
-                <CheckCircle2 className="w-5 h-5 text-[#D4A13E]" />
+                <CheckCircle2 className={`w-5 h-5 ${canSubmit ? 'text-[#D4A13E]' : 'text-stone-400'}`} />
                 <span>
-                  I Have Paid {currency}
-                  {Number(amount || 0).toFixed(0)} • Confirm Payment
+                  Verify Payment {currency}
+                  {Number(amount || 0).toFixed(0)} &amp; Place Order
                 </span>
               </>
             )}
