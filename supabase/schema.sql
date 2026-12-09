@@ -20,6 +20,7 @@ create table if not exists cafes (
   timezone text not null default 'Asia/Kolkata',
   google_review_link text default 'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo',
   instagram_url text default 'https://www.instagram.com/globe__cafe_bkt/',
+  upi_id text default '8318505249-2@ybl',
   stamp_target integer not null default 5,
   comeback_days integer not null default 21,
   table_count integer not null default 12,
@@ -74,6 +75,7 @@ create table if not exists orders (
   status text not null default 'new' check (status in ('new', 'preparing', 'completed', 'cancelled')),
   payment_status text not null default 'pending' check (payment_status in ('pending', 'paid')),
   payment_method text default 'counter',
+  payment_ref text,
   paid_at timestamptz,
   notes text,
   created_at timestamptz not null default now()

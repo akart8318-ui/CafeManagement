@@ -5,6 +5,7 @@ export const DEMO_CAFE_ID = 'a0000000-0000-0000-0000-000000000001';
 export const GLOBE_GOOGLE_REVIEW_URL =
   'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo';
 export const GLOBE_INSTAGRAM_URL = 'https://www.instagram.com/globe__cafe_bkt/';
+export const GLOBE_DEFAULT_UPI_ID = '8318505249-2@ybl';
 
 export const INITIAL_CAFE: Cafe = {
   id: DEMO_CAFE_ID,
@@ -18,6 +19,7 @@ export const INITIAL_CAFE: Cafe = {
   timezone: 'Asia/Kolkata',
   google_review_link: GLOBE_GOOGLE_REVIEW_URL,
   instagram_url: GLOBE_INSTAGRAM_URL,
+  upi_id: GLOBE_DEFAULT_UPI_ID,
   stamp_target: 5,
   comeback_days: 21,
   table_count: 12,

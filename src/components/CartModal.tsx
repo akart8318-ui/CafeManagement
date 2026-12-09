@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { db } from '../lib/db';
-import { PaymentMethod, PaymentStatus } from '../types/database';
+import { PaymentMethod, PaymentStatus, Customer } from '../types/database';
 import { CustomerForm, CustomerFormData } from './CustomerForm';
 import { DietaryMark } from './MenuCard';
+import { UpiPaymentModal } from './UpiPaymentModal';
+import { GLOBE_DEFAULT_UPI_ID } from '../lib/mockData';
 import {
   X,
   Plus,
@@ -46,11 +48,49 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
   const [paymentChoice, setPaymentChoice] = useState<'pay_now_upi' | 'pay_at_counter'>('pay_now_upi');
   const [isEditingCustomer, setIsEditingCustomer] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUpiModalOpen, setIsUpiModalOpen] = useState(false);
+  const [activeOrderCustomer, setActiveOrderCustomer] = useState<Customer | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const earnsStamp = cart.length > 0;
+
+  const finalizeOrder = async (
+    customerId: string,
+    paymentStatus: PaymentStatus,
+    paymentMethod: PaymentMethod,
+    paymentRef?: string
+  ) => {
+    if (!cafe) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const newOrder = await db.createOrder({
+        cafe_id: cafe.id,
+        customer_id: customerId,
+        table_number: tableNumber,
+        items: cart,
+        amount: cartTotal,
+        payment_status: paymentStatus,
+        payment_method: paymentMethod,
+        payment_ref: paymentRef || null,
+        notes: orderNotes.trim() || null,
+      });
+
+      setIsUpiModalOpen(false);
+      clearCart();
+      onClose();
+
+      navigate(`/card?cafe=${cafe.id}&orderId=${newOrder.id}${paymentStatus === 'paid' ? '&paid=1' : ''}`);
+    } catch (err: any) {
+      console.error('Order submission failed:', err);
+      setIsUpiModalOpen(false);
+      setError(err?.message || 'Failed to place order. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleOrderSubmission = async (customerData?: CustomerFormData) => {
     if (!cafe) return;
@@ -76,6 +116,7 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
         });
 
         saveDeviceCustomer(customer);
+        setIsEditingCustomer(false);
       }
 
       if (!customer) {
@@ -84,28 +125,17 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
         return;
       }
 
-      const paymentStatus: PaymentStatus = paymentChoice === 'pay_now_upi' ? 'paid' : 'pending';
-      const paymentMethod: PaymentMethod = paymentChoice === 'pay_now_upi' ? 'upi' : 'counter';
+      if (paymentChoice === 'pay_now_upi') {
+        setActiveOrderCustomer(customer);
+        setIsSubmitting(false);
+        setIsUpiModalOpen(true);
+        return;
+      }
 
-      const newOrder = await db.createOrder({
-        cafe_id: cafe.id,
-        customer_id: customer.id,
-        table_number: tableNumber,
-        items: cart,
-        amount: cartTotal,
-        payment_status: paymentStatus,
-        payment_method: paymentMethod,
-        notes: orderNotes.trim() || null,
-      });
-
-      clearCart();
-      onClose();
-
-      navigate(`/card?cafe=${cafe.id}&orderId=${newOrder.id}${paymentStatus === 'paid' ? '&paid=1' : ''}`);
+      await finalizeOrder(customer.id, 'pending', 'counter');
     } catch (err: any) {
       console.error('Order submission failed:', err);
       setError(err?.message || 'Failed to place order. Please try again.');
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -287,7 +317,7 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
                         paymentChoice === 'pay_now_upi' ? 'text-[#FAF4E6]/75' : 'text-stone-500'
                       }`}
                     >
-                      Mark payment done now
+                      Scan QR / GPay / PhonePe
                     </span>
                   </button>
 
@@ -408,12 +438,28 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
             </button>
             <p className="text-[11px] text-center text-stone-500">
               {paymentChoice === 'pay_now_upi'
-                ? 'Marks order paid & sends instant confirmation to kitchen.'
+                ? `Opens UPI QR & Payment Gateway (${cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}).`
                 : 'Sent directly to Globe Bakers kitchen. Pay at table or counter.'}
             </p>
           </div>
         )}
       </div>
+
+      <UpiPaymentModal
+        isOpen={isUpiModalOpen}
+        amount={cartTotal}
+        currency={cafe?.currency || '₹'}
+        cafeName={cafe?.name || 'Globe Bakers & Cafe, BKT'}
+        upiId={cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}
+        tableNumber={tableNumber}
+        isSubmitting={isSubmitting}
+        onClose={() => setIsUpiModalOpen(false)}
+        onConfirmPaid={async paymentRef => {
+          const targetCust = activeOrderCustomer || deviceCustomer;
+          if (!targetCust) return;
+          await finalizeOrder(targetCust.id, 'paid', 'upi', paymentRef);
+        }}
+      />
     </div>
   );
 };

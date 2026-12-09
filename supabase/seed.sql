@@ -15,6 +15,7 @@ insert into cafes (
   timezone,
   google_review_link,
   instagram_url,
+  upi_id,
   stamp_target,
   comeback_days
 ) values (
@@ -29,6 +30,7 @@ insert into cafes (
   'Asia/Kolkata',
   'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo',
   'https://www.instagram.com/globe__cafe_bkt/',
+  '8318505249-2@ybl',
   5,
   21
 ) on conflict (id) do update set
@@ -42,6 +44,7 @@ insert into cafes (
   timezone = excluded.timezone,
   google_review_link = excluded.google_review_link,
   instagram_url = excluded.instagram_url,
+  upi_id = excluded.upi_id,
   stamp_target = excluded.stamp_target,
   comeback_days = excluded.comeback_days;
 

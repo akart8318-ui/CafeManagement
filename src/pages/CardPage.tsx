@@ -6,7 +6,12 @@ import { Order, Stamp, Reward } from '../types/database';
 import { Header } from '../components/Header';
 import { StampCard } from '../components/StampCard';
 import { CustomerForm, CustomerFormData } from '../components/CustomerForm';
-import { GLOBE_GOOGLE_REVIEW_URL, GLOBE_INSTAGRAM_URL } from '../lib/mockData';
+import { UpiPaymentModal } from '../components/UpiPaymentModal';
+import {
+  GLOBE_GOOGLE_REVIEW_URL,
+  GLOBE_INSTAGRAM_URL,
+  GLOBE_DEFAULT_UPI_ID,
+} from '../lib/mockData';
 import {
   Coffee,
   ArrowRight,
@@ -32,6 +37,7 @@ export const CardPage: React.FC = () => {
   const [activeRewards, setActiveRewards] = useState<Reward[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPaying, setIsPaying] = useState(false);
+  const [isUpiModalOpen, setIsUpiModalOpen] = useState(false);
   const [reviewClicked, setReviewClicked] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -81,6 +87,13 @@ export const CardPage: React.FC = () => {
     loadData();
   }, [cafe, deviceCustomer?.id, orderId]);
 
+  useEffect(() => {
+    if (paidParam === '1' && !statusMessage) {
+      confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
+      setStatusMessage('✅ Payment confirmed! Your receipt has been sent to Globe Bakers Owner & Super Admin.');
+    }
+  }, [paidParam]);
+
   // Keep order synced live if owner marks payment paid or order completed
   useEffect(() => {
     if (!cafe || !orderId) return;
@@ -103,15 +116,20 @@ export const CardPage: React.FC = () => {
     }
   };
 
-  const handleCompletePayment = async () => {
+  const handleCompletePayment = async (paymentRef?: string) => {
     if (!order || !cafe) return;
     setIsPaying(true);
     try {
-      const updated = await db.markOrderPaid(order.id, 'upi');
+      const updated = await db.markOrderPaid(order.id, 'upi', paymentRef);
       if (updated) {
         setOrder(updated);
+        setIsUpiModalOpen(false);
         confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
-        setStatusMessage('✅ Payment confirmed! Thank you for dining with Globe Bakers & Cafe.');
+        setStatusMessage(
+          `✅ Payment of ${cafe.currency || '₹'}${updated.amount.toFixed(0)} confirmed${
+            updated.payment_ref ? ` (Ref: ${updated.payment_ref})` : ''
+          }! Sent to Owner & Super Admin.`
+        );
         if (updated.customer_id) {
           await db.triggerAutomatedWhatsAppOrderEvent(
             cafe.id,
@@ -301,24 +319,45 @@ export const CardPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* If Payment is still Pending, allow customer to Pay Now */}
-                {!isPaymentDone && (
+                {/* Payment Confirmation Receipt or Pay Now CTA */}
+                {isPaymentDone ? (
+                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold flex items-center gap-1.5 text-emerald-800">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <span>
+                          Payment Confirmed ({cafe?.currency || '₹'}
+                          {order.amount.toFixed(0)})
+                        </span>
+                      </span>
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-200/70 text-emerald-900">
+                        {order.payment_method === 'upi' ? 'UPI Online' : 'Counter'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-emerald-800">
+                      {order.payment_method === 'upi'
+                        ? `Paid to ${cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}`
+                        : 'Confirmed by cafe desk'}
+                      {order.payment_ref ? ` • Ref: ${order.payment_ref}` : ''}
+                      {order.paid_at
+                        ? ` • ${new Date(order.paid_at).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}`
+                        : ''}
+                    </p>
+                  </div>
+                ) : (
                   <button
-                    onClick={handleCompletePayment}
+                    onClick={() => setIsUpiModalOpen(true)}
                     disabled={isPaying}
                     className="w-full py-3.5 px-4 rounded-2xl bg-[#173A2C] text-[#FAF4E6] border border-[#D4A13E] font-extrabold text-xs flex items-center justify-center gap-2 shadow-soft active:scale-98 transition-all cursor-pointer"
                   >
-                    {isPaying ? (
-                      <div className="w-4 h-4 border-2 border-[#D4A13E] border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <Smartphone className="w-4 h-4 text-[#D4A13E]" />
-                        <span>
-                          Complete UPI Payment ({cafe?.currency || '₹'}
-                          {order.amount.toFixed(0)})
-                        </span>
-                      </>
-                    )}
+                    <Smartphone className="w-4 h-4 text-[#D4A13E]" />
+                    <span>
+                      Pay via UPI ({cafe?.currency || '₹'}
+                      {order.amount.toFixed(0)})
+                    </span>
                   </button>
                 )}
               </div>
@@ -415,6 +454,21 @@ export const CardPage: React.FC = () => {
           </>
         )}
       </main>
+
+      {order && (
+        <UpiPaymentModal
+          isOpen={isUpiModalOpen}
+          amount={order.amount}
+          currency={cafe?.currency || '₹'}
+          cafeName={cafe?.name || 'Globe Bakers & Cafe, BKT'}
+          upiId={cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}
+          tableNumber={order.table_number}
+          orderRef={order.id.slice(-4).toUpperCase()}
+          isSubmitting={isPaying}
+          onClose={() => setIsUpiModalOpen(false)}
+          onConfirmPaid={handleCompletePayment}
+        />
+      )}
     </div>
   );
 };

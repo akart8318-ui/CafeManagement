@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCafe } from '../../context/CafeContext';
 import { useAuth } from '../../context/AuthContext';
 import { db, OfferTemplates, DEFAULT_OFFER_TEMPLATES, DEFAULT_AUTOMATION_CONFIG } from '../../lib/db';
 import { setRuntimeSupabaseCredentials } from '../../lib/supabase';
+import { GLOBE_DEFAULT_UPI_ID } from '../../lib/mockData';
 import {
   MenuItem,
   Customer,
@@ -88,6 +89,7 @@ export const SuperAdminPage: React.FC = () => {
   const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [googleReviewLink, setGoogleReviewLink] = useState('');
   const [instagramUrl, setInstagramUrl] = useState('');
+  const [upiId, setUpiId] = useState(GLOBE_DEFAULT_UPI_ID);
   const [stampTarget, setStampTarget] = useState(5);
   const [comebackDays, setComebackDays] = useState(21);
   const [tableCount, setTableCount] = useState(12);
@@ -150,6 +152,7 @@ export const SuperAdminPage: React.FC = () => {
   const [runtimeUrl, setRuntimeUrl] = useState('');
   const [runtimeAnonKey, setRuntimeAnonKey] = useState('');
   const [isConnectingDb, setIsConnectingDb] = useState(false);
+  const seenPaidIdsRef = useRef<Set<string> | null>(null);
 
   // Load initial data
   const loadAllData = async () => {
@@ -165,6 +168,7 @@ export const SuperAdminPage: React.FC = () => {
     setTimezone(cafe.timezone || 'Asia/Kolkata');
     setGoogleReviewLink(cafe.google_review_link || '');
     setInstagramUrl(cafe.instagram_url || '');
+    setUpiId(cafe.upi_id || GLOBE_DEFAULT_UPI_ID);
     setStampTarget(cafe.stamp_target || 5);
     setComebackDays(cafe.comeback_days || 21);
     setTableCount(cafe.table_count || 12);
@@ -202,6 +206,22 @@ export const SuperAdminPage: React.FC = () => {
     loadAllData();
     if (!cafe) return;
     const unsubOrders = db.subscribeToOrders(cafe.id, orders => {
+      const paidList = orders.filter(o => o.payment_status === 'paid');
+      if (seenPaidIdsRef.current === null) {
+        seenPaidIdsRef.current = new Set(paidList.map(o => o.id));
+      } else {
+        const newlyPaid = paidList.find(o => !seenPaidIdsRef.current!.has(o.id));
+        paidList.forEach(o => seenPaidIdsRef.current!.add(o.id));
+        if (newlyPaid) {
+          showToast(
+            `💳 Payment Confirmed: #${newlyPaid.id.slice(-4).toUpperCase()} (${cafe.currency || '₹'}${Number(
+              newlyPaid.amount
+            ).toFixed(0)}) via ${newlyPaid.payment_method === 'upi' ? 'UPI' : 'Counter'}${
+              newlyPaid.payment_ref ? ` • Ref: ${newlyPaid.payment_ref}` : ''
+            }`
+          );
+        }
+      }
       setLiveOrders(orders);
     });
     const unsubCustomers = db.subscribeToCustomers(cafe.id, async custList => {
@@ -252,6 +272,7 @@ export const SuperAdminPage: React.FC = () => {
         timezone,
         google_review_link: googleReviewLink.trim(),
         instagram_url: instagramUrl.trim(),
+        upi_id: upiId.trim() || GLOBE_DEFAULT_UPI_ID,
         stamp_target: Number(stampTarget),
         comeback_days: Number(comebackDays),
         table_count: Number(tableCount),
@@ -521,8 +542,11 @@ export const SuperAdminPage: React.FC = () => {
   };
 
   const handleSuperMarkPaid = async (orderId: string) => {
-    await db.markOrderPaid(orderId, 'upi');
-    showToast('Order payment confirmed!');
+    const updated = await db.markOrderPaid(orderId, 'upi');
+    if (updated?.customer_id && cafe) {
+      db.triggerAutomatedWhatsAppOrderEvent(cafe.id, updated.customer_id, 'payment_receipt', updated).catch(() => {});
+    }
+    showToast('💳 Order payment confirmed & synced to Customer and Owner!');
   };
 
   const handleSuperCompleteOrder = async (orderId: string) => {
@@ -720,6 +744,24 @@ export const SuperAdminPage: React.FC = () => {
                     onChange={e => setInstagramUrl(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-[#0F281E] border border-[#D4A13E]/40 rounded-xl text-xs font-mono text-[#FAF4E6]"
                   />
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-[#D4A13E] mb-1">
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Online UPI Payment Gateway ID (Edit anytime)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={upiId}
+                    onChange={e => setUpiId(e.target.value)}
+                    placeholder="8318505249-2@ybl"
+                    required
+                    className="w-full px-3.5 py-2.5 bg-[#0F281E] border border-[#D4A13E]/40 rounded-xl text-xs font-mono text-[#FAF4E6]"
+                  />
+                  <p className="text-[11px] text-[#FAF4E6]/65 mt-1">
+                    Live UPI QR codes and direct UPI app payments go to this ID. Change and save anytime.
+                  </p>
                 </div>
               </div>
 
@@ -1036,11 +1078,22 @@ export const SuperAdminPage: React.FC = () => {
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
                               order.payment_status === 'paid'
-                                ? 'bg-emerald-900/70 text-emerald-300'
+                                ? 'bg-emerald-900/70 text-emerald-300 border border-emerald-500/40'
                                 : 'bg-stone-800 text-stone-300'
                             }`}
                           >
-                            {order.payment_status === 'paid' ? 'Paid ✓' : 'Payment Pending'}
+                            {order.payment_status === 'paid'
+                              ? `Payment Confirmed ✓ (${order.payment_method === 'upi' ? 'UPI' : 'Counter'}${
+                                  order.payment_ref ? ` • Ref: ${order.payment_ref}` : ''
+                                }${
+                                  order.paid_at
+                                    ? ` • ${new Date(order.paid_at).toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}`
+                                    : ''
+                                })`
+                              : 'Payment Pending'}
                           </span>
                         </div>
 

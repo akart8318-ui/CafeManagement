@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useCafe } from '../../context/CafeContext';
 import { db, OfferTemplates, DEFAULT_OFFER_TEMPLATES } from '../../lib/db';
+import { GLOBE_DEFAULT_UPI_ID } from '../../lib/mockData';
 import { Cafe, MenuItem, Customer } from '../../types/database';
 import { OwnerNavbar } from '../../components/OwnerNavbar';
 import { applyAccentColour } from '../../lib/theme';
@@ -83,6 +84,7 @@ export const SettingsPage: React.FC = () => {
   const [stampTarget, setStampTarget] = useState(5);
   const [comebackDays, setComebackDays] = useState(21);
   const [googleReviewLink, setGoogleReviewLink] = useState('');
+  const [upiId, setUpiId] = useState(GLOBE_DEFAULT_UPI_ID);
 
   // Offer Templates State
   const [templates, setTemplates] = useState<OfferTemplates>(DEFAULT_OFFER_TEMPLATES);
@@ -125,6 +127,7 @@ export const SettingsPage: React.FC = () => {
       setStampTarget(cafe.stamp_target || 5);
       setComebackDays(cafe.comeback_days || 21);
       setGoogleReviewLink(cafe.google_review_link || '');
+      setUpiId(cafe.upi_id || GLOBE_DEFAULT_UPI_ID);
 
       // Load templates
       const savedTemplates = db.getOfferTemplates(cafe.id);
@@ -197,6 +200,7 @@ export const SettingsPage: React.FC = () => {
         stamp_target: Number(stampTarget) || 5,
         comeback_days: Number(comebackDays) || 21,
         google_review_link: googleReviewLink.trim() || null,
+        upi_id: upiId.trim() || GLOBE_DEFAULT_UPI_ID,
       });
 
       // Save templates
@@ -508,6 +512,22 @@ export const SettingsPage: React.FC = () => {
                     />
                     <p className="text-[11px] text-stone-500 mt-1">
                       Direct link to an image (JPEG, PNG, WebP or SVG).
+                    </p>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-stone-300 mb-1.5">
+                      Online UPI Payment Gateway ID (Merchant VPA)
+                    </label>
+                    <input
+                      type="text"
+                      value={upiId}
+                      onChange={e => setUpiId(e.target.value)}
+                      placeholder="e.g. 8318505249-2@ybl"
+                      className="w-full bg-stone-900 border border-stone-700 rounded-xl px-3.5 py-2.5 text-sm font-mono font-medium text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+                    />
+                    <p className="text-[11px] text-stone-500 mt-1">
+                      Customers scan a live QR code or pay via GPay/PhonePe directly to this UPI ID. Update here anytime.
                     </p>
                   </div>
 

@@ -157,11 +157,23 @@ function isMissingTableError(err: any): boolean {
 let autoSchemaPromise: Promise<{ ok: boolean; autoSetupAvailable?: boolean; error?: string }> | null = null;
 let didAutoSeedMenu = false;
 
-async function tryAutoInitializeSchema(): Promise<{
+function isMissingColumnError(err: any): boolean {
+  const msg = String(err?.message || '');
+  return Boolean(
+    err?.code === '42703' ||
+      err?.code === 'PGRST204' ||
+      msg.includes('column')
+  );
+}
+
+async function tryAutoInitializeSchema(force: boolean = false): Promise<{
   ok: boolean;
   autoSetupAvailable?: boolean;
   error?: string;
 }> {
+  if (force) {
+    autoSchemaPromise = null;
+  }
   if (autoSchemaPromise) return autoSchemaPromise;
 
   autoSchemaPromise = (async () => {
@@ -374,6 +386,7 @@ export const db = {
           timezone: INITIAL_CAFE.timezone,
           google_review_link: INITIAL_CAFE.google_review_link,
           instagram_url: INITIAL_CAFE.instagram_url,
+          upi_id: INITIAL_CAFE.upi_id,
           stamp_target: INITIAL_CAFE.stamp_target,
           comeback_days: INITIAL_CAFE.comeback_days,
           table_count: INITIAL_CAFE.table_count,
@@ -447,6 +460,9 @@ export const db = {
 
       if (!error && data) {
         const cafeRow = data as Cafe;
+        if (!cafeRow.upi_id) {
+          cafeRow.upi_id = INITIAL_CAFE.upi_id;
+        }
         cachedCafeConfig = {
           automation_config: (cafeRow.automation_config as WhatsAppAutomationConfig) || undefined,
           offer_templates: (cafeRow.offer_templates as unknown as OfferTemplates) || undefined,
@@ -482,6 +498,20 @@ export const db = {
           .maybeSingle();
         data = retry.data;
         error = retry.error;
+      }
+
+      if (error && (isMissingTableError(error) || isMissingColumnError(error))) {
+        const init = await tryAutoInitializeSchema(true);
+        if (init.ok) {
+          const retry = await supabase
+            .from('cafes')
+            .update(updates)
+            .eq('id', cafeId)
+            .select()
+            .maybeSingle();
+          data = retry.data;
+          error = retry.error;
+        }
       }
 
       if (!error && data) {
@@ -1000,6 +1030,7 @@ export const db = {
     amount: number;
     payment_status?: PaymentStatus;
     payment_method?: PaymentMethod;
+    payment_ref?: string | null;
     notes?: string | null;
   }): Promise<Order> {
     await ensureDatabaseReady();
@@ -1013,6 +1044,7 @@ export const db = {
       status: 'new' as const,
       payment_status: params.payment_status || ('pending' as PaymentStatus),
       payment_method: params.payment_method || ('counter' as PaymentMethod),
+      payment_ref: params.payment_ref?.trim() || null,
       paid_at: params.payment_status === 'paid' ? nowIso : null,
       notes: params.notes || null,
       created_at: nowIso,
@@ -1037,8 +1069,17 @@ export const db = {
         }
       }
 
+      if (error && isMissingColumnError(error)) {
+        const init = await tryAutoInitializeSchema(true);
+        if (init.ok) {
+          const retry = await supabase.from('orders').insert(orderData).select().single();
+          data = retry.data;
+          error = retry.error;
+        }
+      }
+
       // Defensive fallback if Supabase table hasn't added newer payment_* columns yet
-      if (error && (error.message?.includes('column') || error.code === '42703' || error.code === 'PGRST204')) {
+      if (error && isMissingColumnError(error)) {
         const coreInsert = {
           cafe_id: params.cafe_id,
           customer_id: params.customer_id || null,
@@ -1063,6 +1104,9 @@ export const db = {
         createdOrder = data as Order;
         if (createdOrder.customer_id) {
           this.triggerAutomatedWhatsAppOrderEvent(createdOrder.cafe_id, createdOrder.customer_id, 'order_confirmation', createdOrder).catch(() => {});
+          if (createdOrder.payment_status === 'paid') {
+            this.triggerAutomatedWhatsAppOrderEvent(createdOrder.cafe_id, createdOrder.customer_id, 'payment_receipt', createdOrder).catch(() => {});
+          }
         }
         return createdOrder;
       }
@@ -1079,6 +1123,9 @@ export const db = {
 
     if (createdOrder.customer_id) {
       this.triggerAutomatedWhatsAppOrderEvent(createdOrder.cafe_id, createdOrder.customer_id, 'order_confirmation', createdOrder).catch(() => {});
+      if (createdOrder.payment_status === 'paid') {
+        this.triggerAutomatedWhatsAppOrderEvent(createdOrder.cafe_id, createdOrder.customer_id, 'payment_receipt', createdOrder).catch(() => {});
+      }
     }
 
     return createdOrder;
@@ -1086,21 +1133,42 @@ export const db = {
 
   async markOrderPaid(
     orderId: string,
-    paymentMethod: PaymentMethod = 'upi'
+    paymentMethod: PaymentMethod = 'upi',
+    paymentRef?: string | null
   ): Promise<Order | null> {
     await ensureDatabaseReady();
     const nowIso = new Date().toISOString();
+    const updatePayload: Record<string, any> = {
+      payment_status: 'paid',
+      payment_method: paymentMethod,
+      paid_at: nowIso,
+    };
+    if (paymentRef?.trim()) {
+      updatePayload.payment_ref = paymentRef.trim();
+    }
+
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('orders')
-        .update({
-          payment_status: 'paid',
-          payment_method: paymentMethod,
-          paid_at: nowIso,
-        })
+        .update(updatePayload)
         .eq('id', orderId)
         .select()
         .single();
+
+      if (error && isMissingColumnError(error)) {
+        const init = await tryAutoInitializeSchema(true);
+        if (init.ok) {
+          const retry = await supabase
+            .from('orders')
+            .update(updatePayload)
+            .eq('id', orderId)
+            .select()
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
+      }
+
       if (!error && data) {
         return data as Order;
       }
@@ -1114,6 +1182,7 @@ export const db = {
       ...store.orders[index],
       payment_status: 'paid',
       payment_method: paymentMethod,
+      payment_ref: paymentRef?.trim() || store.orders[index].payment_ref || null,
       paid_at: nowIso,
     };
     saveLocalStore(store);

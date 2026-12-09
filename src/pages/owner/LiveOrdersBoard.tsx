@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useCafe } from '../../context/CafeContext';
 import { db } from '../../lib/db';
 import { Order, Customer, Stamp, Reward, OrderStatus } from '../../types/database';
@@ -34,6 +34,7 @@ export const LiveOrdersBoard: React.FC = () => {
     description: string;
     type: 'stamp' | 'reward' | 'info';
   } | null>(null);
+  const seenPaidOrderIdsRef = useRef<Set<string> | null>(null);
 
   // Tab selection for mobile screens
   const [mobileTab, setMobileTab] = useState<'new' | 'preparing' | 'completed'>('new');
@@ -44,6 +45,24 @@ export const LiveOrdersBoard: React.FC = () => {
     setLoading(true);
 
     const unsubscribe = db.subscribeToOrders(cafe.id, async updatedOrders => {
+      const currentPaid = updatedOrders.filter(o => o.payment_status === 'paid');
+      if (seenPaidOrderIdsRef.current === null) {
+        seenPaidOrderIdsRef.current = new Set(currentPaid.map(o => o.id));
+      } else {
+        const newlyPaid = currentPaid.find(o => !seenPaidOrderIdsRef.current!.has(o.id));
+        currentPaid.forEach(o => seenPaidOrderIdsRef.current!.add(o.id));
+        if (newlyPaid) {
+          playChime();
+          setToastMessage({
+            title: '💳 Payment Confirmed!',
+            description: `Order #${newlyPaid.id.slice(-4).toUpperCase()} (Table ${newlyPaid.table_number}) • ${cafe.currency || '₹'}${newlyPaid.amount.toFixed(0)} paid via ${
+              newlyPaid.payment_method === 'upi' ? 'UPI' : 'Counter'
+            }${newlyPaid.payment_ref ? ` (Ref: ${newlyPaid.payment_ref})` : ''}.`,
+            type: 'stamp',
+          });
+        }
+      }
+
       setOrders(updatedOrders);
 
       // Fetch customer details for all orders
@@ -149,10 +168,13 @@ export const LiveOrdersBoard: React.FC = () => {
   const handleMarkOrderPaid = async (order: Order) => {
     const updated = await db.markOrderPaid(order.id, 'counter');
     if (updated) {
+      if (updated.customer_id && cafe) {
+        db.triggerAutomatedWhatsAppOrderEvent(cafe.id, updated.customer_id, 'payment_receipt', updated).catch(() => {});
+      }
       playChime();
       setToastMessage({
         title: '✓ Payment Confirmed',
-        description: `Order #${order.id.slice(-4)} marked Paid. Customer screen now displays Google Review & Instagram prompt.`,
+        description: `Order #${order.id.slice(-4).toUpperCase()} (${cafe?.currency || '₹'}${order.amount.toFixed(0)}) marked Paid. Customer & Super Admin screens updated.`,
         type: 'info',
       });
     }
@@ -353,8 +375,12 @@ export const LiveOrdersBoard: React.FC = () => {
                           #{order.id.slice(-4)}
                         </span>
                         {order.payment_status === 'paid' ? (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
-                            PAID ✓
+                          <span
+                            className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold"
+                            title={order.payment_ref ? `UPI Ref: ${order.payment_ref}` : 'Payment confirmed'}
+                          >
+                            PAID ✓ {order.payment_method === 'upi' ? 'UPI' : ''}
+                            {order.payment_ref ? ` (${order.payment_ref})` : ''}
                           </span>
                         ) : (
                           <button
@@ -512,6 +538,20 @@ export const LiveOrdersBoard: React.FC = () => {
                         <span className="text-xs text-stone-400 font-mono">
                           #{order.id.slice(-4)}
                         </span>
+                        {order.payment_status === 'paid' ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
+                            PAID ✓ {order.payment_method === 'upi' ? 'UPI' : ''}
+                            {order.payment_ref ? ` (${order.payment_ref})` : ''}
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => handleMarkOrderPaid(order)}
+                            className="px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-bold cursor-pointer"
+                            title="Confirm payment received"
+                          >
+                            Mark Paid ₹
+                          </button>
+                        )}
                       </div>
                       <span className="text-xs text-blue-300 flex items-center gap-1 font-semibold animate-pulse">
                         <Clock className="w-3.5 h-3.5" />
@@ -616,6 +656,11 @@ export const LiveOrdersBoard: React.FC = () => {
                         <span className="text-xs text-stone-400 font-mono">
                           #{order.id.slice(-4)}
                         </span>
+                        {order.payment_status === 'paid' && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
+                            PAID ✓ {order.payment_method === 'upi' ? 'UPI' : ''}
+                          </span>
+                        )}
                       </div>
                       <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5" />

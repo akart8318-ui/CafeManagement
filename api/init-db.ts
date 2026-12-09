@@ -73,6 +73,7 @@ create table if not exists cafes (
   timezone text not null default 'Asia/Kolkata',
   google_review_link text default 'https://search.google.com/local/writereview?placeid=ChIJP9m4dABRmTkRgl-26Xyw0fo',
   instagram_url text default 'https://www.instagram.com/globe__cafe_bkt/',
+  upi_id text default '8318505249-2@ybl',
   stamp_target integer not null default 5,
   comeback_days integer not null default 21,
   table_count integer not null default 12,
@@ -89,6 +90,7 @@ alter table cafes add column if not exists tagline text default 'BAKERS & CAFE Â
 alter table cafes add column if not exists location text default 'BKT, Lucknow';
 alter table cafes add column if not exists gold_colour text default '#D4A13E';
 alter table cafes add column if not exists instagram_url text default 'https://www.instagram.com/globe__cafe_bkt/';
+alter table cafes add column if not exists upi_id text default '8318505249-2@ybl';
 alter table cafes add column if not exists table_count integer not null default 12;
 alter table cafes add column if not exists wifi_ssid text default 'GlobeCafe_BKT';
 alter table cafes add column if not exists wifi_password text default 'since1969';
@@ -146,6 +148,7 @@ create table if not exists orders (
 
 alter table orders add column if not exists payment_status text not null default 'pending';
 alter table orders add column if not exists payment_method text default 'counter';
+alter table orders add column if not exists payment_ref text;
 alter table orders add column if not exists paid_at timestamptz;
 
 create table if not exists stamps (

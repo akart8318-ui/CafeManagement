@@ -12,6 +12,7 @@ export interface Cafe {
   timezone: string;              // e.g. 'Asia/Kolkata'
   google_review_link?: string | null;
   instagram_url?: string | null;
+  upi_id?: string | null;
   stamp_target: number;          // default 5
   comeback_days: number;         // default 21
   table_count?: number;          // default 12
@@ -78,6 +79,7 @@ export interface Order {
   status: OrderStatus;
   payment_status?: PaymentStatus;
   payment_method?: PaymentMethod;
+  payment_ref?: string | null;
   paid_at?: string | null;
   notes?: string | null;
   created_at: string;
