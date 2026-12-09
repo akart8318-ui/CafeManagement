@@ -4,7 +4,7 @@ import { db } from '../lib/db';
 import { PaymentMethod, PaymentStatus, Customer } from '../types/database';
 import { CustomerForm, CustomerFormData } from './CustomerForm';
 import { DietaryMark } from './MenuCard';
-import { UpiPaymentModal, buildUpiPaymentUri, launchUpiPaymentApp } from './UpiPaymentModal';
+import { UpiPaymentModal } from './UpiPaymentModal';
 import { GLOBE_DEFAULT_UPI_ID } from '../lib/mockData';
 import {
   X,
@@ -128,13 +128,6 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
       if (paymentChoice === 'pay_now_upi') {
         setActiveOrderCustomer(customer);
         setIsSubmitting(false);
-        const uri = buildUpiPaymentUri({
-          upiId: cafe.upi_id || GLOBE_DEFAULT_UPI_ID,
-          cafeName: cafe.name,
-          amount: cartTotal,
-          tableNumber,
-        });
-        launchUpiPaymentApp(uri);
         setIsUpiModalOpen(true);
         return;
       }
@@ -445,7 +438,7 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
             </button>
             <p className="text-[11px] text-center text-stone-500">
               {paymentChoice === 'pay_now_upi'
-                ? `Redirects to UPI Payment Apps (${cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}). Order confirms only after payment.`
+                ? `Pay via QR, UPI ID (${cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}) or Mobile No. Order confirms after UTR verification.`
                 : 'Sent directly to Globe Bakers kitchen. Pay at table or counter.'}
             </p>
           </div>
@@ -459,7 +452,6 @@ export const CartModal: React.FC<CartModalProps> = ({ isOpen, onClose }) => {
         cafeName={cafe?.name || 'Globe Bakers & Cafe, BKT'}
         upiId={cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}
         tableNumber={tableNumber}
-        autoLaunched
         isSubmitting={isSubmitting}
         onClose={() => setIsUpiModalOpen(false)}
         onConfirmPaid={async paymentRef => {

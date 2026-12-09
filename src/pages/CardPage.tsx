@@ -6,7 +6,7 @@ import { Order, Stamp, Reward } from '../types/database';
 import { Header } from '../components/Header';
 import { StampCard } from '../components/StampCard';
 import { CustomerForm, CustomerFormData } from '../components/CustomerForm';
-import { UpiPaymentModal, buildUpiPaymentUri, launchUpiPaymentApp } from '../components/UpiPaymentModal';
+import { UpiPaymentModal } from '../components/UpiPaymentModal';
 import {
   GLOBE_GOOGLE_REVIEW_URL,
   GLOBE_INSTAGRAM_URL,
@@ -349,19 +349,7 @@ export const CardPage: React.FC = () => {
                   </div>
                 ) : (
                   <button
-                    onClick={() => {
-                      if (cafe) {
-                        const uri = buildUpiPaymentUri({
-                          upiId: cafe.upi_id || GLOBE_DEFAULT_UPI_ID,
-                          cafeName: cafe.name,
-                          amount: order.amount,
-                          tableNumber: order.table_number,
-                          orderRef: order.id.slice(-4).toUpperCase(),
-                        });
-                        launchUpiPaymentApp(uri);
-                      }
-                      setIsUpiModalOpen(true);
-                    }}
+                    onClick={() => setIsUpiModalOpen(true)}
                     disabled={isPaying}
                     className="w-full py-3.5 px-4 rounded-2xl bg-[#173A2C] text-[#FAF4E6] border border-[#D4A13E] font-extrabold text-xs flex items-center justify-center gap-2 shadow-soft active:scale-98 transition-all cursor-pointer"
                   >
@@ -476,7 +464,6 @@ export const CardPage: React.FC = () => {
           upiId={cafe?.upi_id || GLOBE_DEFAULT_UPI_ID}
           tableNumber={order.table_number}
           orderRef={order.id.slice(-4).toUpperCase()}
-          autoLaunched
           isSubmitting={isPaying}
           onClose={() => setIsUpiModalOpen(false)}
           onConfirmPaid={handleCompletePayment}
